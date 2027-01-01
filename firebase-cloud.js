@@ -22,6 +22,7 @@ let db = null;
 let unsubSnapshot = null;
 const sharedUnsubs = new Map();
 let lastWrittenIso = '';
+const recentWrittenIsos = new Set();
 const lastSharedWriteIso = new Map();
 
 export function handleFirestoreError(error, operationType, path) {
@@ -84,15 +85,15 @@ async function writeWalletToCloud(user, stateSnapshot) {
   lastWrittenIso = updatedAt;
   const payload = {
     ownerId: user.uid,
-    activeFundId: String(stateSnapshot.activeFundId || 'f_home'),
-    funds: Array.isArray(stateSnapshot.funds) ? stateSnapshot.funds : [],
-    quickPins: Array.isArray(stateSnapshot.quickPins) ? stateSnapshot.quickPins : [],
-    transactions: Array.isArray(stateSnapshot.transactions) ? stateSnapshot.transactions : [],
-    archives: Array.isArray(stateSnapshot.archives) ? stateSnapshot.archives : [],
-    goals: Array.isArray(stateSnapshot.goals) ? stateSnapshot.goals : [],
-    bills: Array.isArray(stateSnapshot.bills) ? stateSnapshot.bills : [],
-    installments: Array.isArray(stateSnapshot.installments) ? stateSnapshot.installments : [],
-    notes: Array.isArray(stateSnapshot.notes) ? stateSnapshot.notes : [],
+    activeFundId: String(stateSnapshot.activeFundId || 'f_home').slice(0, 80),
+    funds: Array.isArray(stateSnapshot.funds) ? stateSnapshot.funds.slice(0, 20) : [],
+    quickPins: Array.isArray(stateSnapshot.quickPins) ? stateSnapshot.quickPins.slice(0, 30) : [],
+    transactions: Array.isArray(stateSnapshot.transactions) ? stateSnapshot.transactions.slice(0, 2000) : [],
+    archives: Array.isArray(stateSnapshot.archives) ? stateSnapshot.archives.slice(0, 100) : [],
+    goals: Array.isArray(stateSnapshot.goals) ? stateSnapshot.goals.slice(0, 50) : [],
+    bills: Array.isArray(stateSnapshot.bills) ? stateSnapshot.bills.slice(0, 50) : [],
+    installments: Array.isArray(stateSnapshot.installments) ? stateSnapshot.installments.slice(0, 50) : [],
+    notes: Array.isArray(stateSnapshot.notes) ? stateSnapshot.notes.slice(0, 100) : [],
     voiceDict: (stateSnapshot.voiceDict && typeof stateSnapshot.voiceDict === 'object') ? stateSnapshot.voiceDict : {},
     catMemory: (stateSnapshot.catMemory && typeof stateSnapshot.catMemory === 'object') ? stateSnapshot.catMemory : {},
     updatedAt
@@ -100,6 +101,7 @@ async function writeWalletToCloud(user, stateSnapshot) {
   try {
     await setDoc(doc(db, 'wallets', user.uid), payload);
   } catch (err) {
+    lastWrittenIso = '';
     handleFirestoreError(err, OperationType.WRITE, path);
   }
 }
@@ -276,9 +278,10 @@ async function initFirebase() {
       unsubSnapshot = onSnapshot(
         doc(db, 'wallets', user.uid),
         (snap) => {
+          if (snap.metadata?.hasPendingWrites) return;
           if (snap.exists()) {
             const data = snap.data();
-            if (data.updatedAt && data.updatedAt === lastWrittenIso) return;
+            if (data.updatedAt && (recentWrittenIsos.has(data.updatedAt) || (lastWrittenIso && data.updatedAt < lastWrittenIso))) return;
             const shouldMerge = needsInitialLocalMerge;
             needsInitialLocalMerge = false;
             if (typeof window.__applyCloudState === 'function') {

@@ -1575,10 +1575,12 @@ window.toggleVoiceInput = function () {
     const finishHold = () => {
       if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
       const heldMs = Date.now() - pressStart;
-      if (didHoldStart && heldMs >= 380 && (wantListening || isListening)) {
+      if (didHoldStart && heldMs >= 380) {
         ignoreNextMicClick = true;
-        setTimeout(() => { ignoreNextMicClick = false; }, 350);
-        window.toggleVoiceInput();
+        setTimeout(() => { ignoreNextMicClick = false; }, 450);
+        if (wantListening || isListening) {
+          window.toggleVoiceInput(true);
+        }
       }
       didHoldStart = false;
     };
@@ -4159,7 +4161,7 @@ if (whisperChkInit) whisperChkInit.checked = !!whisperBoostMode;
 populateCategorySelects();
 window.renderAll();
 
-if ('serviceWorker' in navigator) {
+if ('serviceWorker' in navigator && navigator.serviceWorker) {
   let swReloading = false;
   const hadController = Boolean(navigator.serviceWorker.controller);
   navigator.serviceWorker.addEventListener('controllerchange', () => {

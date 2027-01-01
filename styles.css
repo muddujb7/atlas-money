@@ -1338,7 +1338,8 @@ body.privacy-mode #dailyAllowanceText {
 /* --- MINIMAL MODE (#5) --- */
 body.minimal-mode .today-pulse-strip,
 body.minimal-mode .budget-wrap,
-body.minimal-mode .summary-stats,
+body.minimal-mode .summary-stats .stat-box.lent,
+body.minimal-mode .summary-stats .stat-box.borrowed,
 body.minimal-mode #quickPinsRow,
 body.minimal-mode #quickNotesStrip,
 body.minimal-mode .tabs-bar,
@@ -1348,6 +1349,10 @@ body.minimal-mode #tab-stats,
 body.minimal-mode #tab-debts,
 body.minimal-mode #tab-funds {
   display: none !important;
+}
+
+body.minimal-mode .summary-stats {
+  grid-template-columns: repeat(2, 1fr);
 }
 
 body.minimal-mode #tab-tx {

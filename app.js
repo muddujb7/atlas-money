@@ -509,7 +509,7 @@ window.handleVoiceCommand = function (rawText, fromVoice = true) {
       });
       saveState();
       window.renderAll();
-      replyAction(`✓ تم تحويل ${formatIQD(amt)} إلى قاصة "${g.name}"`);
+      replyAction(`تم تحويل ${formatIQD(amt)} إلى قاصة "${g.name}"`);
       return;
     }
   }
@@ -958,10 +958,10 @@ window.instantSmartSave = function (fromVoice = false) {
   if (parsedItems.length === 1) {
     const p = parsedItems[0];
     const typeAr = { income: 'دخل', expense: 'مصروف', lent: 'قرض', borrowed: 'دين' }[p.type] || 'معاملة';
-    showToast(`✓ تم تسجيل ${typeAr}: ${p.desc} (${formatIQD(p.amount)})`);
+    showToast(`تم تسجيل ${typeAr}: ${p.desc} (${formatIQD(p.amount)})`);
   } else {
     const total = parsedItems.reduce((s, p) => s + p.amount, 0);
-    showToast(`✓ تم تسجيل ${parsedItems.length} معاملات (المجموع: ${formatIQD(total)})`);
+    showToast(`تم تسجيل ${parsedItems.length} معاملات (المجموع: ${formatIQD(total)})`);
   }
 };
 
@@ -1089,7 +1089,7 @@ window.saveReviewedEntry = function () {
   document.getElementById('smartTextInput').value = '';
   window.closeReviewBox();
   renderAll();
-  showToast(editId ? 'تم تحديث المعاملة ✓' : 'تم حفظ المعاملة ✓');
+  showToast(editId ? 'تم تحديث المعاملة' : 'تم حفظ المعاملة');
 };
 
 window.deleteTx = function (id) {
@@ -1120,7 +1120,7 @@ window.triggerQuickPin = function (id) {
   });
   saveState();
   renderAll();
-  showToast(`تم تسجيل "${qp.desc}" (${formatIQD(qp.amount)}) ✓`);
+  showToast(`تم تسجيل "${qp.desc}" (${formatIQD(qp.amount)})`);
 };
 
 window.removeQuickPin = function (id, evt) {
@@ -1139,7 +1139,7 @@ function renderQuickPins() {
   }
   row.innerHTML = appState.quickPins.map((q) => `
     <button class="quick-pin-btn" onclick="triggerQuickPin('${escapeHtml(q.id)}')" title="تسجيل بضغطة واحدة">
-      <span>📌 ${escapeHtml(q.desc)} (${formatIQD(q.amount)})</span>
+      <span>${escapeHtml(q.desc)} (${formatIQD(q.amount)})</span>
       <span class="unpin-x" onclick="removeQuickPin('${escapeHtml(q.id)}', event)" title="إزالة">×</span>
     </button>
   `).join('');
@@ -1158,7 +1158,7 @@ window.saveBudget = function () {
   saveState();
   window.closeModal('budgetModal');
   renderAll();
-  showToast('تم حفظ سقف الميزانية ✓');
+  showToast('تم حفظ سقف الميزانية');
 };
 
 window.openTransferModal = function () {
@@ -1200,7 +1200,7 @@ window.confirmTransfer = function () {
   saveState();
   window.closeModal('transferModal');
   renderAll();
-  showToast('تم التحويل بين الصناديق ✓');
+  showToast('تم التحويل بين الصناديق');
 };
 
 window.copyWhatsAppSummary = async function () {
@@ -1211,21 +1211,21 @@ window.copyWhatsAppSummary = async function () {
   const activeDebts = sum.list.filter((t) => (t.type === 'lent' || t.type === 'borrowed') && t.amount > (t.paidAmount || 0));
 
   let lines = [
-    `📊 *ملخص صندوق: ${fund.name}*`,
-    `💰 الرصيد الحالي: *${formatIQD(sum.balance)}*`,
-    `📈 الدخل: ${formatIQD(sum.income)}`,
-    `📉 مصاريف آخر 7 أيام: ${formatIQD(weekExp)}`,
-    `🤝 لك (ديون): ${formatIQD(sum.lent)} | عليك: ${formatIQD(sum.borrowed)}`
+    `*ملخص صندوق: ${fund.name}*`,
+    `الرصيد الحالي: *${formatIQD(sum.balance)}*`,
+    `الدخل: ${formatIQD(sum.income)}`,
+    `مصاريف آخر 7 أيام: ${formatIQD(weekExp)}`,
+    `لك (ديون): ${formatIQD(sum.lent)} | عليك: ${formatIQD(sum.borrowed)}`
   ];
   if (activeDebts.length) {
-    lines.push('', '📋 *الديون المفتوحة:*');
+    lines.push('', '*الديون المفتوحة:*');
     for (const d of activeDebts.slice(0, 6)) {
       const rem = d.amount - (d.paidAmount || 0);
       lines.push(`• ${d.type === 'lent' ? 'أقرضت' : 'اقترضت من'} ${d.person || d.desc}: ${formatIQD(rem)}`);
     }
   }
   await copyTextSafe(lines.join('\n'));
-  showToast('تم نسخ ملخص الواتساب 💬');
+  showToast('تم نسخ ملخص الواتساب');
 };
 
 // --- DEBTS & PARTIAL PAYMENTS ---
@@ -1254,7 +1254,7 @@ window.confirmDebtPayment = function () {
   saveState();
   window.closeModal('payDebtModal');
   renderAll();
-  showToast('تم تسجيل الدفعة ✓');
+  showToast('تم تسجيل الدفعة');
 };
 
 // --- BALANCE MATCHING ---
@@ -1284,7 +1284,7 @@ window.openEditStatModal = function (type) {
     borrowed: { title: 'تعديل الدين', current: sum.borrowed }
   }[type] || { title: 'تعديل', current: 0 };
 
-  document.getElementById('editStatTitle').textContent = `✏️ ${meta.title}`;
+  document.getElementById('editStatTitle').textContent = `${meta.title}`;
   document.getElementById('editStatCurrentInfo').textContent = `القيمة الحالية في "${fund.name}": ${formatIQD(meta.current)}`;
   const hintEl = document.getElementById('editStatResetHint');
   if (hintEl) {
@@ -1330,9 +1330,9 @@ window.saveEditStat = function (zeroIt = false) {
   window.closeModal('editStatModal');
   window.renderAll();
   if (isCycleReset) {
-    showToast(rawVal === 0 ? '✓ تم أرشفة الدورة وتصفير الحساب بالكامل' : `✓ تم أرشفة الدورة وبدء حساب جديد (${formatIQD(rawVal)})`);
+    showToast(rawVal === 0 ? 'تم أرشفة الدورة وتصفير الحساب بالكامل' : `تم أرشفة الدورة وبدء حساب جديد (${formatIQD(rawVal)})`);
   } else {
-    showToast(rawVal === 0 ? '✓ تم التصفير بنجاح' : `✓ تم التعديل إلى ${formatIQD(rawVal)}`);
+    showToast(rawVal === 0 ? 'تم التصفير بنجاح' : `تم التعديل إلى ${formatIQD(rawVal)}`);
   }
 };
 
@@ -1352,7 +1352,7 @@ window.applyBalanceMatch = function () {
   const diff = actual - sum.balance;
   if (Math.abs(diff) < 0.01) {
     window.closeModal('balanceMatchModal');
-    showToast('الرصيد مطابق تماماً ✓');
+    showToast('الرصيد مطابق تماماً');
     return;
   }
   appState.transactions.unshift({
@@ -1372,7 +1372,7 @@ window.applyBalanceMatch = function () {
   saveState();
   window.closeModal('balanceMatchModal');
   renderAll();
-  showToast('تمت مطابقة الرصيد ✓');
+  showToast('تمت مطابقة الرصيد');
 };
 
 // --- FUNDS & SHARING ---
@@ -1395,7 +1395,7 @@ window.createFund = function () {
   document.getElementById('newFundBudget').value = '';
   window.closeModal('newFundModal');
   renderAll();
-  showToast('تم إنشاء الصندوق ✓');
+  showToast('تم إنشاء الصندوق');
 };
 
 window.deleteFund = function (id) {
@@ -1423,7 +1423,7 @@ window.shareActiveFund = async function () {
   const encoded = btoa(bin);
   const shareUrl = `${window.location.origin}${window.location.pathname}?fund=${encodeURIComponent(encoded)}`;
   await copyTextSafe(shareUrl);
-  showToast('تم نسخ رابط مشاركة الصندوق 🔗');
+  showToast('تم نسخ رابط مشاركة الصندوق');
 };
 
 // --- RENDERING ---
@@ -1468,24 +1468,27 @@ window.renderTransactions = function () {
 
   const box = document.getElementById('txList');
   if (!filtered.length) {
-    box.innerHTML = '<div class="empty-state">لا توجد معاملات بعد — اضغط 🎤 وتكلّم (مثلاً: شاورما بأربعة آلاف) أو أضف يدوياً.</div>';
+    box.innerHTML = '<div class="empty-state">لا توجد معاملات بعد — اضغط على المايك وتكلّم (مثلاً: شاورما بأربعة آلاف) أو أضف يدوياً.</div>';
     return;
   }
 
   function getCategoryMeta(cat, type) {
-    if (type === 'income') return { icon: '💵', cls: 'income' };
-    if (type === 'lent' || type === 'borrowed') return { icon: '🤝', cls: 'debt' };
+    const svg = (d) => `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+    const incomeIcon = svg('<line x1="12" y1="2" x2="12" y2="22"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>');
+    const debtIcon = svg('<path d="M16 3h5v5"></path><path d="M8 21H3v-5"></path><path d="M21 3l-7 7"></path><path d="M3 21l7-7"></path>');
+    if (type === 'income') return { icon: incomeIcon, cls: 'income' };
+    if (type === 'lent' || type === 'borrowed') return { icon: debtIcon, cls: 'debt' };
     const map = {
-      'طعام ومشروبات': { icon: '🍽️', cls: 'food' },
-      'نقل ومواصلات': { icon: '🚕', cls: 'transport' },
-      'فواتير واشتراكات': { icon: '🧾', cls: 'bills' },
-      'صحة وعلاج': { icon: '💊', cls: 'health' },
-      'سفر وترفيه': { icon: '✈️', cls: 'fun' },
-      'تسوق وشخصي': { icon: '🛍️', cls: 'shopping' },
-      'دخل وراتب': { icon: '💵', cls: 'income' },
-      'ديون وتسويات': { icon: '🤝', cls: 'debt' }
+      'طعام ومشروبات': { icon: svg('<path d="M18 8h1a4 4 0 0 1 0 8h-1"></path><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path><line x1="6" y1="1" x2="6" y2="4"></line><line x1="10" y1="1" x2="10" y2="4"></line><line x1="14" y1="1" x2="14" y2="4"></line>'), cls: 'food' },
+      'نقل ومواصلات': { icon: svg('<path d="M5 17H3v-5l2-5h14l2 5v5h-2"></path><circle cx="7" cy="17" r="2"></circle><circle cx="17" cy="17" r="2"></circle><path d="M9 17h6"></path>'), cls: 'transport' },
+      'فواتير واشتراكات': { icon: svg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="13" y2="17"></line>'), cls: 'bills' },
+      'صحة وعلاج': { icon: svg('<path d="M22 12h-4l-3 9L9 3l-3 9H2"></path>'), cls: 'health' },
+      'سفر وترفيه': { icon: svg('<circle cx="12" cy="12" r="10"></circle><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>'), cls: 'fun' },
+      'تسوق وشخصي': { icon: svg('<path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path><line x1="3" y1="6" x2="21" y2="6"></line><path d="M16 10a4 4 0 0 1-8 0"></path>'), cls: 'shopping' },
+      'دخل وراتب': { icon: incomeIcon, cls: 'income' },
+      'ديون وتسويات': { icon: debtIcon, cls: 'debt' }
     };
-    return map[cat] || { icon: '📌', cls: 'other' };
+    return map[cat] || { icon: svg('<circle cx="12" cy="12" r="9"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line>'), cls: 'other' };
   }
 
   const typeLabel = { expense: 'مصروف', income: 'دخل', lent: 'أقرضت', borrowed: 'اقترضت' };
@@ -1524,7 +1527,7 @@ window.renderTransactions = function () {
                 <span>· ${escapeHtml(dt)}</span>
                 ${tagsHtml}
               </div>
-              ${t.note ? `<div style="font-size:0.76rem; color:var(--muted); margin-top:3px;">📝 ${escapeHtml(t.note)}</div>` : ''}
+              ${t.note ? `<div style="font-size:0.76rem; color:var(--muted); margin-top:3px;">${escapeHtml(t.note)}</div>` : ''}
             </div>
           </div>
           <div class="tx-right">
@@ -1532,8 +1535,8 @@ window.renderTransactions = function () {
           </div>
         </div>
         <div class="tx-actions">
-          <button class="icon-btn" style="padding:5px 12px; font-size:0.76rem;" onclick="editTx('${escapeHtml(t.id)}')">✏️ تعديل</button>
-          <button class="icon-btn" style="padding:5px 12px; font-size:0.76rem; color:var(--danger);" onclick="deleteTx('${escapeHtml(t.id)}')">🗑️ حذف</button>
+          <button class="icon-btn" style="padding:5px 12px; font-size:0.76rem;" onclick="editTx('${escapeHtml(t.id)}')">تعديل</button>
+          <button class="icon-btn" style="padding:5px 12px; font-size:0.76rem; color:var(--danger);" onclick="deleteTx('${escapeHtml(t.id)}')">حذف</button>
         </div>
       </article>
     `;
@@ -1561,7 +1564,7 @@ function renderDebts() {
           </div>
         </div>
         <div class="tx-right">
-          <div class="tx-amount ${t.type}">${settled ? '✓ مسدد بالكامل' : `المتبقي: ${formatIQD(remaining)}`}</div>
+          <div class="tx-amount ${t.type}">${settled ? 'مسدد بالكامل' : `المتبقي: ${formatIQD(remaining)}`}</div>
           ${!settled ? `<button class="primary-btn" style="padding:6px 12px; font-size:0.76rem;" onclick="openPayDebt('${escapeHtml(t.id)}')">تسديد دفعة</button>` : ''}
         </div>
       </article>
@@ -1618,8 +1621,8 @@ function renderFunds() {
         <h3>${escapeHtml(f.name)}</h3>
         <div style="font-size:1.25rem; font-weight:900; margin-bottom:10px;">${formatIQD(sum.balance)}</div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button class="primary-btn" style="padding:7px 14px; font-size:0.8rem;" onclick="switchFund('${escapeHtml(f.id)}')">${active ? '✓ نشط' : 'تفعيل'}</button>
-          <button class="icon-btn" onclick="switchFund('${escapeHtml(f.id)}'); shareActiveFund();">🔗 مشاركة</button>
+          <button class="primary-btn" style="padding:7px 14px; font-size:0.8rem;" onclick="switchFund('${escapeHtml(f.id)}')">${active ? 'نشط' : 'تفعيل'}</button>
+          <button class="icon-btn" onclick="switchFund('${escapeHtml(f.id)}'); shareActiveFund();">مشاركة</button>
           ${appState.funds.length > 1 ? `<button class="icon-btn" style="color:var(--danger);" onclick="deleteFund('${escapeHtml(f.id)}')">حذف</button>` : ''}
         </div>
       </div>
@@ -1674,7 +1677,7 @@ window.savePaydaySettings = function () {
   window.closeModal('paydayModal');
   checkPaydayCycle();
   window.renderAll();
-  showToast('تم حفظ موعد الراتب ✓');
+  showToast('تم حفظ موعد الراتب');
 };
 
 function archiveAndResetCycle(fund, newCycleKey) {
@@ -1718,7 +1721,7 @@ function renderArchives() {
   box.innerHTML = list.map((a) => `
     <div class="archive-card" onclick="this.classList.toggle('expanded')">
       <div class="archive-head">
-        <strong>🗓️ دورة ${escapeHtml(a.label)}</strong>
+        <strong>دورة ${escapeHtml(a.label)}</strong>
         <span style="font-size:0.76rem; color:var(--muted);">${a.transactions.length} معاملة ▾</span>
       </div>
       <div class="archive-stats">
@@ -1742,6 +1745,7 @@ function checkPaydayCycle() {
   const fund = getActiveFund();
   const chip = document.getElementById('paydayChipText');
   const banner = document.getElementById('paydayBanner');
+  const rolloverEl = document.getElementById('paydayRolloverInfo');
   if (!fund.payday || fund.payday <= 0) {
     if (chip) chip.textContent = '';
     if (banner) banner.classList.add('hidden');
@@ -1756,30 +1760,17 @@ function checkPaydayCycle() {
 
   const isNewCycle = fund.lastSalaryCycleKey !== range.cycleKey;
   if (isNewCycle) {
-    if (fund.salaryAmount > 0 && fund.autoAddSalary) {
-      if (fund.lastSalaryCycleKey) {
-        archiveAndResetCycle(fund, range.cycleKey);
+    if (fund.salaryAmount > 0 && banner) {
+      const sum = computeFundSummary(fund.id);
+      const leftover = sum.balance;
+      const totalAfter = Math.max(0, leftover) + fund.salaryAmount;
+      const bannerTxt = document.getElementById('paydayBannerText');
+      if (bannerTxt) {
+        bannerTxt.textContent = `دخلنا دورة راتب جديدة (${range.cycleKey}) — موعد استلام الراتب`;
       }
-      appState.transactions.unshift({
-        id: 'tx_sal_' + Date.now(),
-        fundId: fund.id,
-        type: 'income',
-        amount: fund.salaryAmount,
-        paidAmount: 0,
-        desc: `راتب الدورة (${range.cycleKey})`,
-        category: 'دخل وراتب',
-        person: '',
-        tags: ['#راتب'],
-        note: 'تجديد تلقائي حسب موعد الراتب',
-        addedBy: fund.member || 'أنا',
-        createdAt: new Date().toISOString()
-      });
-      fund.lastSalaryCycleKey = range.cycleKey;
-      saveState();
-      if (banner) banner.classList.add('hidden');
-      showToast(`تم أرشفة الدورة السابقة وتجديد الراتب (${formatIQD(fund.salaryAmount)}) ✓`);
-    } else if (fund.salaryAmount > 0 && banner) {
-      document.getElementById('paydayBannerText').textContent = `💰 دخلنا دورة راتب جديدة (${range.cycleKey}) — الراتب: ${formatIQD(fund.salaryAmount)}`;
+      if (rolloverEl) {
+        rolloverEl.textContent = `المتبقي من الراتب السابق: ${formatIQD(leftover)} · الراتب الجديد: ${formatIQD(fund.salaryAmount)} · الإجمالي بعد الترحيل: ${formatIQD(totalAfter)}`;
+      }
       banner.classList.remove('hidden');
     } else {
       fund.lastSalaryCycleKey = range.cycleKey;
@@ -1791,13 +1782,36 @@ function checkPaydayCycle() {
   }
 }
 
-window.claimCycleSalary = function () {
+window.claimCycleSalary = function (carryOver = true) {
   const fund = getActiveFund();
   if (!fund.payday || !fund.salaryAmount) return;
   const range = getPaydayCycleRange(fund.payday);
-  archiveAndResetCycle(fund, range.cycleKey);
+  const sum = computeFundSummary(fund.id);
+  const leftover = Math.max(0, sum.balance);
+
+  if (fund.lastSalaryCycleKey) {
+    archiveAndResetCycle(fund, range.cycleKey);
+  }
+
+  if (carryOver && leftover > 0) {
+    appState.transactions.unshift({
+      id: 'tx_roll_' + Date.now(),
+      fundId: fund.id,
+      type: 'income',
+      amount: leftover,
+      paidAmount: 0,
+      desc: 'فائض مرحّل من الراتب السابق',
+      category: 'دخل وراتب',
+      person: '',
+      tags: ['#ترحيل'],
+      note: 'المتبقي من الدورة السابقة',
+      addedBy: fund.member || 'أنا',
+      createdAt: new Date().toISOString()
+    });
+  }
+
   appState.transactions.unshift({
-    id: 'tx_sal_' + Date.now(),
+    id: 'tx_sal_' + (Date.now() + 1),
     fundId: fund.id,
     type: 'income',
     amount: fund.salaryAmount,
@@ -1810,10 +1824,15 @@ window.claimCycleSalary = function () {
     addedBy: fund.member || 'أنا',
     createdAt: new Date().toISOString()
   });
+
   fund.lastSalaryCycleKey = range.cycleKey;
   saveState();
   window.renderAll();
-  showToast('تم أرشفة الدورة السابقة وتسجيل الراتب الجديد ✓');
+  showToast(
+    carryOver && leftover > 0
+      ? `تم استلام الراتب وترحيل ${formatIQD(leftover)} من الدورة السابقة`
+      : 'تم أرشفة الدورة السابقة وتسجيل الراتب الجديد'
+  );
 };
 
 // --- MONTH COMPARISON (#5) ---
@@ -1858,7 +1877,7 @@ function renderGoals() {
     return `
       <div class="archive-card" style="cursor:default;">
         <div class="archive-head">
-          <strong>🪙 ${escapeHtml(g.name)} (${pct}%)</strong>
+          <strong>${escapeHtml(g.name)} (${pct}%)</strong>
           <div style="display:flex; gap:6px;">
             <button class="primary-btn" style="padding:4px 10px; font-size:0.74rem;" onclick="openGoalDeposit('${escapeHtml(g.id)}')">+ إضافة</button>
             <button class="icon-btn" style="padding:4px 9px; font-size:0.74rem; color:var(--danger);" onclick="deleteGoal('${escapeHtml(g.id)}')">✕</button>
@@ -1889,14 +1908,14 @@ window.createGoal = function () {
   document.getElementById('goalTargetInput').value = '';
   window.closeModal('goalModal');
   window.renderAll();
-  showToast('✓ تمت إضافة الهدف للقاصة');
+  showToast('تمت إضافة الهدف للقاصة');
 };
 
 window.openGoalDeposit = function (id) {
   const g = (appState.goals || []).find((x) => x.id === id);
   if (!g) return;
   document.getElementById('goalAddId').value = id;
-  document.getElementById('goalAddTitle').textContent = `🪙 إضافة إلى "${g.name}"`;
+  document.getElementById('goalAddTitle').textContent = `إضافة إلى "${g.name}"`;
   document.getElementById('goalAddAmountInput').value = '';
   window.openModal('goalAddModal');
 };
@@ -1925,7 +1944,7 @@ window.confirmGoalDeposit = function () {
   saveState();
   window.closeModal('goalAddModal');
   window.renderAll();
-  showToast(`✓ تم تحويل ${formatIQD(amt)} إلى القاصة`);
+  showToast(`تم تحويل ${formatIQD(amt)} إلى القاصة`);
 };
 
 window.deleteGoal = function (id) {
@@ -1983,7 +2002,7 @@ window.createBill = function () {
   document.getElementById('billDayInput').value = '';
   renderBillsModalList();
   window.renderAll();
-  showToast('✓ تمت إضافة تذكير الفاتورة');
+  showToast('تمت إضافة تذكير الفاتورة');
 };
 
 window.deleteBill = function (id) {
@@ -2012,7 +2031,7 @@ function checkDueBills() {
     return;
   }
   const b = due[0];
-  txt.textContent = `🔔 فاتورة مستحقة: ${b.name} (${formatIQD(b.amount)})`;
+  txt.textContent = `فاتورة مستحقة: ${b.name} (${formatIQD(b.amount)})`;
   banner.classList.remove('hidden');
 }
 
@@ -2038,7 +2057,7 @@ window.payNextDueBill = function () {
   b.lastPaidMonthKey = getCurrentMonthKey();
   saveState();
   window.renderAll();
-  showToast(`✓ تم تسجيل فاتورة "${b.name}" (${formatIQD(b.amount)})`);
+  showToast(`تم تسجيل فاتورة "${b.name}" (${formatIQD(b.amount)})`);
 };
 
 window.dismissStorageNotice = function () {
@@ -2173,7 +2192,12 @@ window.closeModal = function (id) { document.getElementById(id).classList.add('h
 window.toggleTheme = function () {
   document.body.classList.toggle('light');
   const isLight = document.body.classList.contains('light');
-  document.getElementById('themeToggleBtn').textContent = isLight ? '🌙' : '☀️';
+  const btn = document.getElementById('themeToggleBtn');
+  if (btn) {
+    btn.innerHTML = isLight
+      ? '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>'
+      : '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path></svg>';
+  }
 };
 
 // --- BACKUP & EXPORT ---
@@ -2197,7 +2221,7 @@ window.importJsonBackup = function (e) {
         appState = data;
         saveState();
         renderAll();
-        showToast('تم استيراد البيانات بنجاح ✓');
+        showToast('تم استيراد البيانات بنجاح');
       }
     } catch {
       showToast('ملف غير صالح');
@@ -2218,7 +2242,7 @@ window.exportCsv = function () {
   a.href = URL.createObjectURL(blob);
   a.download = `atlas-${fund.name}.csv`;
   a.click();
-  showToast('تم تصدير CSV ✓');
+  showToast('تم تصدير CSV');
 };
 
 // Check shared ?fund= link
@@ -2375,7 +2399,7 @@ window.shareGeneratedStatement = async function () {
     }
   } catch {}
   document.getElementById('statementDownloadLink').click();
-  showToast('تم حفظ الصورة للمشاركة ✓');
+  showToast('تم حفظ الصورة للمشاركة');
 };
 
 populateCategorySelects();

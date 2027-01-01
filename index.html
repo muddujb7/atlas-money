@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=34" />
+  <link rel="stylesheet" href="./styles.css?v=35" />
 </head>
 <body>
   <div class="container">
@@ -30,7 +30,9 @@
       </div>
       <div class="header-actions">
         <select id="activeFundSelect" class="glass-select" onchange="switchFund(this.value)" aria-label="اختر الصندوق"></select>
-        <button class="icon-btn" id="themeToggleBtn" onclick="toggleTheme()" title="تبديل المظهر">☀️</button>
+        <button class="icon-btn" id="themeToggleBtn" onclick="toggleTheme()" title="تبديل المظهر" aria-label="تبديل المظهر">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+        </button>
         <button class="icon-btn" onclick="openModal('actionsMenuModal')" title="المزيد">⋯</button>
       </div>
     </header>
@@ -61,16 +63,22 @@
         <span id="todayLimitPulse">المتاح لليوم: <strong>—</strong></span>
       </div>
 
-      <!-- Payday Prompt Banner (when due & manual) -->
+      <!-- Payday Prompt Banner (never auto-resets without confirmation) -->
       <div class="payday-banner hidden" id="paydayBanner">
-        <span id="paydayBannerText">💰 حان موعد استلام الراتب للدورة الجديدة!</span>
-        <button class="primary-btn" style="padding:6px 14px; font-size:0.8rem;" onclick="claimCycleSalary()">+ تسجيل الراتب</button>
+        <div style="flex:1; min-width:200px;">
+          <div id="paydayBannerText" style="font-weight:800;">حان موعد استلام الراتب للدورة الجديدة</div>
+          <div id="paydayRolloverInfo" style="font-size:0.78rem; color:var(--muted); margin-top:3px;"></div>
+        </div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button class="primary-btn" style="padding:6px 12px; font-size:0.78rem;" onclick="claimCycleSalary(true)">+ استلام مع ترحيل الباقي</button>
+          <button class="icon-btn" style="padding:6px 10px; font-size:0.76rem;" onclick="claimCycleSalary(false)">بدء صافي</button>
+        </div>
       </div>
 
       <!-- Due Recurring Bills Banner -->
       <div class="payday-banner hidden" id="dueBillsBanner" style="border-color:rgba(251,191,36,0.4); background:rgba(251,191,36,0.08);">
-        <span id="dueBillsText">🔔 فاتورة مستحقة</span>
-        <button class="primary-btn" style="padding:6px 14px; font-size:0.8rem;" onclick="payNextDueBill()">✓ تسجيل الآن</button>
+        <span id="dueBillsText">فاتورة مستحقة</span>
+        <button class="primary-btn" style="padding:6px 14px; font-size:0.8rem;" onclick="payNextDueBill()">تسجيل الآن</button>
       </div>
 
       <!-- Monthly Budget Progress -->
@@ -107,7 +115,9 @@
     <section class="smart-entry-card">
       <div class="smart-entry-row">
         <button class="mic-btn" id="micBtn" onclick="toggleVoiceInput()" title="اضغط وتحدث باللهجة العراقية أو العربية">
-          <span id="micIcon">🎤</span>
+          <span id="micIcon" style="display:inline-flex;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="11" rx="3"></rect><path d="M5 10a7 7 0 0 0 14 0"></path><line x1="12" y1="17" x2="12" y2="21"></line></svg>
+          </span>
           <span id="micLabel">تكلّم</span>
         </button>
         <input id="smartTextInput" type="text" dir="auto" placeholder="قل: الدخل 80 الف · شاورما 4,000 · شكد رصيدي؟ · افتح الإحصائيات" onkeydown="if(event.key==='Enter') handleVoiceCommand(this.value, false)" />
@@ -171,9 +181,9 @@
         <div class="review-actions" style="justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
           <label class="toggle-inline">
             <input type="checkbox" id="revPinQuick" />
-            <span>📌 تثبيت كزر مصروف سريع متكرر</span>
+            <span>تثبيت كزر مصروف سريع متكرر</span>
           </label>
-          <button class="primary-btn" onclick="saveReviewedEntry()">✓ حفظ المعاملة</button>
+          <button class="primary-btn" onclick="saveReviewedEntry()">حفظ المعاملة</button>
         </div>
       </div>
     </section>
@@ -189,7 +199,7 @@
     <!-- Transactions Tab -->
     <section id="tab-tx">
       <div class="filters-row">
-        <input id="txSearch" type="search" class="field-input" placeholder="🔍 ابحث بالوصف أو #التاغ..." oninput="renderTransactions()" />
+        <input id="txSearch" type="search" class="field-input" placeholder="ابحث بالوصف أو #التاغ..." oninput="renderTransactions()" />
         <select id="txDateFilter" class="field-input" style="max-width:170px;" onchange="renderTransactions()">
           <option value="all">كل الأوقات</option>
           <option value="today">اليوم</option>
@@ -211,19 +221,19 @@
     <!-- Statistics Tab -->
     <section id="tab-stats" class="hidden">
       <div class="panel-box" id="monthCompareBox" style="margin-bottom:14px;">
-        <h3>📈 مقارنة مع الشهر/الدورة السابقة</h3>
+        <h3>مقارنة مع الشهر / الدورة السابقة</h3>
         <div id="monthCompareContent"></div>
       </div>
       <div class="stats-grid" id="statsGrid"></div>
       <div class="panel-box" id="goalsBox" style="margin-top:14px;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-          <h3 style="margin-bottom:0;">🪙 القاصة وأهداف الادخار</h3>
+          <h3 style="margin-bottom:0;">القاصة وأهداف الادخار</h3>
           <button class="primary-btn" style="padding:6px 12px; font-size:0.78rem;" onclick="openModal('goalModal')">+ هدف جديد</button>
         </div>
         <div id="goalsList"></div>
       </div>
       <div class="panel-box" id="archivesBox" style="margin-top:14px;">
-        <h3>📅 أرشيف الدورات والأشهر السابقة</h3>
+        <h3>أرشيف الدورات والأشهر السابقة</h3>
         <div id="archivesList"></div>
       </div>
     </section>
@@ -235,10 +245,10 @@
         <h3>النسخ الاحتياطي وتصدير البيانات</h3>
         <p>لا إعلانات ولا تتبّع — بياناتك محفوظة على جهازك ويمكنك تصديرها أو استيرادها بأي وقت.</p>
         <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:12px;">
-          <button class="icon-btn" onclick="exportCsv()">📊 تصدير CSV (إكسل)</button>
-          <button class="icon-btn" onclick="exportJsonBackup()">⬇️ حفظ نسخة JSON</button>
+          <button class="icon-btn" onclick="exportCsv()">تصدير CSV (إكسل)</button>
+          <button class="icon-btn" onclick="exportJsonBackup()">حفظ نسخة JSON</button>
           <label class="icon-btn" style="cursor:pointer;">
-            ⬆️ استيراد نسخة JSON
+            استيراد نسخة JSON
             <input type="file" accept=".json" style="display:none;" onchange="importJsonBackup(event)" />
           </label>
         </div>
@@ -266,7 +276,7 @@
   <div class="modal hidden" id="budgetModal" onclick="if(event.target===this) closeModal('budgetModal')">
     <div class="modal-box">
       <div class="modal-head">
-        <h3>⚙️ ضبط سقف الميزانية الشهرية</h3>
+        <h3>ضبط سقف الميزانية الشهرية</h3>
         <button class="icon-btn" onclick="closeModal('budgetModal')">✕</button>
       </div>
       <p style="font-size:0.84rem; color:var(--muted); margin-bottom:10px;">أدخل سقف الصرف الشهري بالدينار العراقي (اتركه 0 لإلغاء التنبيه):</p>
@@ -279,7 +289,7 @@
   <div class="modal hidden" id="transferModal" onclick="if(event.target===this) closeModal('transferModal')">
     <div class="modal-box">
       <div class="modal-head">
-        <h3>⇄ تحويل مبلغ بين الصناديق</h3>
+        <h3>تحويل مبلغ بين الصناديق</h3>
         <button class="icon-btn" onclick="closeModal('transferModal')">✕</button>
       </div>
       <div style="display:flex; flex-direction:column; gap:10px;">
@@ -313,7 +323,7 @@
   <div class="modal hidden" id="balanceMatchModal" onclick="if(event.target===this) closeModal('balanceMatchModal')">
     <div class="modal-box">
       <div class="modal-head">
-        <h3>⚖️ مطابقة الرصيد مع جيبك / حسابك</h3>
+        <h3>مطابقة الرصيد مع جيبك / حسابك</h3>
         <button class="icon-btn" onclick="closeModal('balanceMatchModal')">✕</button>
       </div>
       <p id="matchCurrentInfo" style="font-size:0.88rem; color:var(--muted); margin-bottom:10px;"></p>
@@ -326,13 +336,13 @@
   <div class="modal hidden" id="shareImageModal" onclick="if(event.target===this) closeModal('shareImageModal')">
     <div class="modal-box" style="max-width:520px; text-align:center;">
       <div class="modal-head">
-        <h3>📸 كشف المصاريف جاهز للمشاركة</h3>
+        <h3>كشف المصاريف جاهز للمشاركة</h3>
         <button class="icon-btn" onclick="closeModal('shareImageModal')">✕</button>
       </div>
       <img id="statementPreviewImg" src="" alt="كشف المصاريف" style="width:100%; max-height:60vh; object-fit:contain; border-radius:12px; border:1px solid var(--border-hover); margin-bottom:12px;" />
       <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
-        <a id="statementDownloadLink" href="#" download="atlas-statement.png" class="primary-btn" style="text-decoration:none; flex:1;">⬇️ حفظ الصورة (PNG)</a>
-        <button class="icon-btn" style="flex:1; justify-content:center;" onclick="shareGeneratedStatement()">📤 مشاركة مباشرة</button>
+        <a id="statementDownloadLink" href="#" download="atlas-statement.png" class="primary-btn" style="text-decoration:none; flex:1;">حفظ الصورة (PNG)</a>
+        <button class="icon-btn" style="flex:1; justify-content:center;" onclick="shareGeneratedStatement()">مشاركة مباشرة</button>
       </div>
     </div>
   </div>
@@ -341,7 +351,7 @@
   <div class="modal hidden" id="paydayModal" onclick="if(event.target===this) closeModal('paydayModal')">
     <div class="modal-box">
       <div class="modal-head">
-        <h3>🗓️ ضبط موعد استلام الراتب</h3>
+        <h3>ضبط موعد استلام الراتب</h3>
         <button class="icon-btn" onclick="closeModal('paydayModal')">✕</button>
       </div>
       <div style="display:flex; flex-direction:column; gap:10px;">
@@ -351,9 +361,9 @@
         <input id="paydaySalaryInput" type="number" min="0" step="any" class="field-input" placeholder="مثال: 1000000" />
         <label class="toggle-inline">
           <input type="checkbox" id="paydayAutoAdd" />
-          <span>إضافة الراتب وتجديد الدورة تلقائياً عند حلول الموعد</span>
+          <span>تنبيهي عند حلول موعد الراتب لإضافته مع ترحيل الباقي</span>
         </label>
-        <p style="font-size:0.78rem; color:var(--muted); line-height:1.6;">تُحسب الميزانية الشهرية ودورة الدخل من يوم الراتب إلى يوم الراتب القادم، مع بقاء معاملاتك القديمة محفوظة في السجل.</p>
+        <p style="font-size:0.78rem; color:var(--muted); line-height:1.6;">عند حلول موعد الراتب يظهر لك إشعار بالمتبقي من الراتب السابق لتأكيد استلام الراتب الجديد مع ترحيل الباقي، مع بقاء معاملاتك القديمة محفوظة.</p>
         <button class="primary-btn" onclick="savePaydaySettings()">حفظ إعدادات الراتب</button>
       </div>
     </div>
@@ -363,13 +373,13 @@
   <div class="modal hidden" id="storageNoticeModal">
     <div class="modal-box">
       <div class="modal-head">
-        <h3>📌 تنبيه مهم حول حفظ بياناتك</h3>
+        <h3>تنبيه مهم حول حفظ بياناتك</h3>
       </div>
       <p style="font-size:0.9rem; line-height:1.85; color:var(--text); margin-bottom:14px;">
         بياناتك ومعاملاتك تُحفظ محلياً داخل متصفحك بأمان حتى بعد إغلاق الموقع.<br><br>
         <strong>لضمان عدم ضياعها:</strong> يُفضّل فتح الموقع في متصفحك الأساسي (<strong>Chrome</strong> أو <strong>Safari</strong>) وإضافته للشاشة الرئيسية، وتجنّب الاعتماد على متصفح التطبيقات الداخلي (مثل إنستغرام). يمكنك أيضاً حفظ نسخة احتياطية JSON من تبويب <strong>الصناديق والمشاركة</strong>.
       </p>
-      <button class="primary-btn" style="width:100%;" onclick="dismissStorageNotice()">فهمت، ابدأ الاستخدام ✓</button>
+      <button class="primary-btn" style="width:100%;" onclick="dismissStorageNotice()">فهمت، ابدأ الاستخدام</button>
     </div>
   </div>
 
@@ -381,11 +391,11 @@
         <button class="icon-btn" onclick="closeModal('actionsMenuModal')">✕</button>
       </div>
       <div class="menu-stack">
-        <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); setTabByName('debts');">🤝 عرض الديون والتسويات</button>
-        <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); setTabByName('funds');">💼 الصناديق والنسخ الاحتياطي</button>
+        <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); setTabByName('debts');">عرض الديون والتسويات</button>
+        <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); setTabByName('funds');">الصناديق والنسخ الاحتياطي</button>
         <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); openModal('newFundModal');">+ إنشاء صندوق جديد</button>
-        <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); openTransferModal();">⇄ تحويل مبلغ بين الصناديق</button>
-        <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); shareActiveFund();">🔗 نسخ رابط مشاركة الصندوق</button>
+        <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); openTransferModal();">تحويل مبلغ بين الصناديق</button>
+        <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); shareActiveFund();">نسخ رابط مشاركة الصندوق</button>
       </div>
     </div>
   </div>
@@ -394,13 +404,13 @@
   <div class="modal hidden" id="shareMenuModal" onclick="if(event.target===this) closeModal('shareMenuModal')">
     <div class="modal-box">
       <div class="modal-head">
-        <h3>📤 مشاركة كشف المصاريف</h3>
+        <h3>مشاركة كشف المصاريف</h3>
         <button class="icon-btn" onclick="closeModal('shareMenuModal')">✕</button>
       </div>
       <div class="menu-stack">
-        <button class="menu-item-btn" onclick="closeModal('shareMenuModal'); openShareStatementImage();">📸 توليد صورة بكل المصاريف (PNG)</button>
-        <button class="menu-item-btn" onclick="closeModal('shareMenuModal'); copyWhatsAppSummary();">💬 نسخ ملخص منسّق للواتساب</button>
-        <button class="menu-item-btn" onclick="closeModal('shareMenuModal'); shareActiveFund();">🔗 نسخ رابط الصندوق</button>
+        <button class="menu-item-btn" onclick="closeModal('shareMenuModal'); openShareStatementImage();">توليد صورة بكل المصاريف (PNG)</button>
+        <button class="menu-item-btn" onclick="closeModal('shareMenuModal'); copyWhatsAppSummary();">نسخ ملخص منسّق للواتساب</button>
+        <button class="menu-item-btn" onclick="closeModal('shareMenuModal'); shareActiveFund();">نسخ رابط الصندوق</button>
       </div>
     </div>
   </div>
@@ -409,18 +419,18 @@
   <div class="modal hidden" id="settingsMenuModal" onclick="if(event.target===this) closeModal('settingsMenuModal')">
     <div class="modal-box">
       <div class="modal-head">
-        <h3>⚙️ ضبط الصندوق والميزانية</h3>
+        <h3>ضبط الصندوق والميزانية</h3>
         <button class="icon-btn" onclick="closeModal('settingsMenuModal')">✕</button>
       </div>
       <div class="menu-stack">
-        <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openEditStatModal('income');">✏️ تعديل الدخل (بدء حساب جديد)</button>
-        <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openEditStatModal('expense');">✏️ تعديل المصاريف (بدء حساب جديد)</button>
-        <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openEditStatModal('lent');">✏️ تعديل القرض</button>
-        <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openEditStatModal('borrowed');">✏️ تعديل الدين</button>
-        <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openPaydayModal();">🗓️ موعد استلام الراتب والتجديد التلقائي</button>
-        <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openBillsModal();">🔔 الفواتير والاشتراكات الثابتة</button>
-        <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openBudgetModal();">📊 تحديد سقف الميزانية الشهرية</button>
-        <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openBalanceMatch();">⚖️ مطابقة الرصيد مع جيبك</button>
+        <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openEditStatModal('income');">تعديل الدخل (بدء حساب جديد)</button>
+        <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openEditStatModal('expense');">تعديل المصاريف (بدء حساب جديد)</button>
+        <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openEditStatModal('lent');">تعديل القرض</button>
+        <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openEditStatModal('borrowed');">تعديل الدين</button>
+        <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openPaydayModal();">موعد استلام الراتب والدورة</button>
+        <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openBillsModal();">الفواتير والاشتراكات الثابتة</button>
+        <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openBudgetModal();">تحديد سقف الميزانية الشهرية</button>
+        <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openBalanceMatch();">مطابقة الرصيد مع جيبك</button>
       </div>
     </div>
   </div>
@@ -429,17 +439,17 @@
   <div class="modal hidden" id="editStatModal" onclick="if(event.target===this) closeModal('editStatModal')">
     <div class="modal-box">
       <div class="modal-head">
-        <h3 id="editStatTitle">✏️ تعديل يدوي</h3>
+        <h3 id="editStatTitle">تعديل يدوي</h3>
         <button class="icon-btn" onclick="closeModal('editStatModal')">✕</button>
       </div>
       <p id="editStatCurrentInfo" style="font-size:0.85rem; color:var(--muted); margin-bottom:8px;"></p>
       <p id="editStatResetHint" class="hidden" style="font-size:0.78rem; color:var(--warn); margin-bottom:10px; line-height:1.6;">
-        ⚠️ تعديل الدخل أو المصاريف سيؤرشف الدورة الحالية بالتاريخ ويصفّر كلشي ليبدأ حساب جديد كأنما استلمت راتباً جديداً.
+        تنبيه: تعديل الدخل أو المصاريف سيؤرشف الدورة الحالية بالتاريخ ويصفّر كلشي ليبدأ حساب جديد كأنما استلمت راتباً جديداً.
       </p>
       <label class="field-label">المبلغ الجديد (د.ع)</label>
       <input id="editStatAmountInput" type="number" class="field-input" placeholder="0" onkeydown="if(event.key==='Enter') saveEditStat(false)" />
       <div style="display:flex; gap:8px; margin-top:14px;">
-        <button class="primary-btn" style="flex:1;" onclick="saveEditStat(false)">✓ حفظ وبدء</button>
+        <button class="primary-btn" style="flex:1;" onclick="saveEditStat(false)">حفظ وبدء</button>
         <button class="icon-btn" style="color:var(--danger); border-color:rgba(244,63,94,0.35);" onclick="saveEditStat(true)">تصفير (0)</button>
       </div>
     </div>
@@ -449,14 +459,14 @@
   <div class="modal hidden" id="goalModal" onclick="if(event.target===this) closeModal('goalModal')">
     <div class="modal-box">
       <div class="modal-head">
-        <h3>🪙 هدف ادخار جديد (القاصة)</h3>
+        <h3>هدف ادخار جديد (القاصة)</h3>
         <button class="icon-btn" onclick="closeModal('goalModal')">✕</button>
       </div>
       <label class="field-label">اسم الهدف</label>
       <input id="goalNameInput" type="text" class="field-input" placeholder="مثال: موبايل جديد أو سفر" />
       <label class="field-label">المبلغ المطلوب (د.ع)</label>
       <input id="goalTargetInput" type="number" class="field-input" placeholder="500000" />
-      <button class="primary-btn" style="width:100%; margin-top:14px;" onclick="createGoal()">حفظ الهدف ✓</button>
+      <button class="primary-btn" style="width:100%; margin-top:14px;" onclick="createGoal()">حفظ الهدف</button>
     </div>
   </div>
 
@@ -464,13 +474,13 @@
   <div class="modal hidden" id="goalAddModal" onclick="if(event.target===this) closeModal('goalAddModal')">
     <div class="modal-box">
       <div class="modal-head">
-        <h3 id="goalAddTitle">🪙 إضافة مبلغ للقاصة</h3>
+        <h3 id="goalAddTitle">إضافة مبلغ للقاصة</h3>
         <button class="icon-btn" onclick="closeModal('goalAddModal')">✕</button>
       </div>
       <input id="goalAddId" type="hidden" />
       <label class="field-label">المبلغ المضاف (د.ع)</label>
       <input id="goalAddAmountInput" type="number" class="field-input" placeholder="25000" onkeydown="if(event.key==='Enter') confirmGoalDeposit()" />
-      <button class="primary-btn" style="width:100%; margin-top:14px;" onclick="confirmGoalDeposit()">✓ تحويل للقاصة</button>
+      <button class="primary-btn" style="width:100%; margin-top:14px;" onclick="confirmGoalDeposit()">تحويل للقاصة</button>
     </div>
   </div>
 
@@ -478,7 +488,7 @@
   <div class="modal hidden" id="billsModal" onclick="if(event.target===this) closeModal('billsModal')">
     <div class="modal-box">
       <div class="modal-head">
-        <h3>🔔 الفواتير والاشتراكات الثابتة</h3>
+        <h3>الفواتير والاشتراكات الثابتة</h3>
         <button class="icon-btn" onclick="closeModal('billsModal')">✕</button>
       </div>
       <div id="billsModalList" style="margin-bottom:14px;"></div>
@@ -531,7 +541,7 @@
   </nav>
 
   <canvas id="statementCanvas" style="display:none;"></canvas>
-  <div class="toast" id="toast">تم الحفظ ✓</div>
-  <script src="./app.js?v=34"></script>
+  <div class="toast" id="toast">تم الحفظ</div>
+  <script src="./app.js?v=35"></script>
 </body>
 </html>

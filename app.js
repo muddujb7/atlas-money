@@ -983,6 +983,24 @@ window.renderAll = function () {
   document.getElementById('borrowedTotal').textContent = formatIQD(sum.borrowed);
   renderBudgetBar(fund, sum.list);
 
+  const dailyEl = document.getElementById('dailyAllowanceText');
+  if (dailyEl) {
+    if (fund.payday > 0) {
+      const range = getPaydayCycleRange(fund.payday);
+      const days = Math.max(1, range.daysLeft);
+      dailyEl.classList.remove('hidden', 'warn');
+      if (sum.balance > 0) {
+        const perDay = Math.floor(sum.balance / days);
+        dailyEl.textContent = `💡 المتاح للصرف يومياً: ${formatIQD(perDay)} حتى يوم الراتب`;
+      } else {
+        dailyEl.classList.add('warn');
+        dailyEl.textContent = '⚠️ الرصيد منخفض — انتبه للصرف حتى يوم الراتب';
+      }
+    } else {
+      dailyEl.classList.add('hidden');
+    }
+  }
+
   const debtsCount = sum.list.filter((t) => (t.type === 'lent' || t.type === 'borrowed') && t.amount > (t.paidAmount || 0)).length;
   document.getElementById('cnt-tx').textContent = sum.list.length;
   document.getElementById('cnt-debts').textContent = debtsCount;

@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=7" />
+  <link rel="stylesheet" href="./styles.css?v=8" />
 </head>
 <body>
   <div class="container">
@@ -40,6 +40,7 @@
           <span class="label-muted" id="fundSubtitle">رصيد الصندوق</span>
           <div class="balance-amount" id="balanceDisplay">0 د.ع</div>
           <div class="payday-sub" id="paydayChipText"></div>
+          <div class="daily-allowance-sub hidden" id="dailyAllowanceText"></div>
         </div>
         <div style="display:flex; gap:8px;">
           <button class="glass-pill" onclick="openModal('shareMenuModal')">📤 مشاركة</button>
@@ -375,6 +376,6 @@
 
   <canvas id="statementCanvas" style="display:none;"></canvas>
   <div class="toast" id="toast">تم الحفظ ✓</div>
-  <script src="./app.js?v=7"></script>
+  <script src="./app.js?v=8"></script>
 </body>
 </html>

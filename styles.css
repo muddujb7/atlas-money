@@ -612,6 +612,17 @@ body.light .modal-box {
   font-weight: 600;
 }
 
+.daily-allowance-sub {
+  font-size: 0.8rem;
+  color: var(--accent);
+  margin-top: 4px;
+  font-weight: 700;
+}
+
+.daily-allowance-sub.warn {
+  color: var(--danger);
+}
+
 .menu-stack {
   display: flex;
   flex-direction: column;

@@ -417,100 +417,7 @@ window.handleVoiceCommand = function (rawText, fromVoice = true) {
     return;
   }
 
-  // 2. Action & Reset commands (silent — checked before Q&A)
-  if ((/(?:صفر|تصفير|امسح|احذف|شيل|فرغ)\s*(?:كل\s*)?(?:ال)?(?:مصاريف|مصاريفي|صرفيات|صرفياتي)/.test(norm) || /(?:خلي|سوي|اجعل|حول)\s*(?:كل\s*)?(?:ال)?(?:مصاريف|مصاريفي|صرفيات|صرفياتي)\s*(?:صفر|0)/.test(norm)) && !/[1-9]/.test(norm)) {
-    const fund = getActiveFund();
-    const before = appState.transactions.length;
-    appState.transactions = appState.transactions.filter((t) => !(t.fundId === fund.id && t.type === 'expense'));
-    lastVoiceTarget = 'expense';
-    saveState();
-    window.renderAll();
-    replyAction(before === appState.transactions.length ? 'لا توجد مصاريف لتصفيرها' : '✓ تم تصفير المصاريف بالكامل');
-    return;
-  }
-  if ((/(?:صفر|تصفير|امسح|احذف|شيل|فرغ)\s*(?:كل\s*)?(?:ال)?(?:دخل|دخلي|واردات|رواتب|الراتب)/.test(norm) || /(?:خلي|سوي|اجعل|حول)\s*(?:كل\s*)?(?:ال)?(?:دخل|دخلي|واردات|رواتب|الراتب)\s*(?:صفر|0)/.test(norm)) && !/[1-9]/.test(norm)) {
-    const fund = getActiveFund();
-    const before = appState.transactions.length;
-    appState.transactions = appState.transactions.filter((t) => !(t.fundId === fund.id && t.type === 'income'));
-    lastVoiceTarget = 'income';
-    saveState();
-    window.renderAll();
-    replyAction(before === appState.transactions.length ? 'لا يوجد دخل لتصفيره' : '✓ تم تصفير الدخل بالكامل');
-    return;
-  }
-  if ((/(?:صفر|تصفير|امسح|احذف|شيل|فرغ)\s*(?:كل\s*)?(?:ال)?(?:ديون|ديوني)/.test(norm) || /(?:خلي|سوي|اجعل|حول)\s*(?:كل\s*)?(?:ال)?(?:ديون|ديوني)\s*(?:صفر|0)/.test(norm)) && !/[1-9]/.test(norm)) {
-    const fund = getActiveFund();
-    const before = appState.transactions.length;
-    appState.transactions = appState.transactions.filter((t) => !(t.fundId === fund.id && (t.type === 'lent' || t.type === 'borrowed')));
-    lastVoiceTarget = 'debts';
-    saveState();
-    window.renderAll();
-    replyAction(before === appState.transactions.length ? 'لا توجد ديون لتصفيرها' : '✓ تم تصفير الديون بالكامل');
-    return;
-  }
-  if ((/(?:صفر|تصفير|امسح|احذف|فرغ)\s*(?:ال)?(?:صندوق|حساب|كلشي|كل\s*شي|الكل|جميع\s*المعاملات)/.test(norm) || /(?:خلي|سوي|اجعل)\s*(?:ال)?(?:صندوق|حساب|كلشي|الكل)\s*(?:صفر|0)/.test(norm)) && !/[1-9]/.test(norm)) {
-    const fund = getActiveFund();
-    appState.transactions = appState.transactions.filter((t) => t.fundId !== fund.id);
-    lastVoiceTarget = 'fund';
-    saveState();
-    window.renderAll();
-    replyAction(`✓ تم تصفير صندوق "${fund.name}" بالكامل`);
-    return;
-  }
-  if (/^(?:صفره|صفرها|صفرة|خلي\s*صفر|خليه\s*صفر|خليها\s*صفر|تصفير)$/.test(norm)) {
-    const fund = getActiveFund();
-    if (lastVoiceTarget === 'expense') {
-      appState.transactions = appState.transactions.filter((t) => !(t.fundId === fund.id && t.type === 'expense'));
-      saveState();
-      window.renderAll();
-      replyAction('✓ تم تصفير المصاريف بالكامل');
-    } else if (lastVoiceTarget === 'income') {
-      appState.transactions = appState.transactions.filter((t) => !(t.fundId === fund.id && t.type === 'income'));
-      saveState();
-      window.renderAll();
-      replyAction('✓ تم تصفير الدخل بالكامل');
-    } else if (lastVoiceTarget === 'debts') {
-      appState.transactions = appState.transactions.filter((t) => !(t.fundId === fund.id && (t.type === 'lent' || t.type === 'borrowed')));
-      saveState();
-      window.renderAll();
-      replyAction('✓ تم تصفير الديون بالكامل');
-    } else {
-      appState.transactions = appState.transactions.filter((t) => t.fundId !== fund.id);
-      saveState();
-      window.renderAll();
-      replyAction(`✓ تم تصفير صندوق "${fund.name}" بالكامل`);
-    }
-    return;
-  }
-  const setExactMatch = norm.match(/^(?:خلي|سوي|اجعل|عدل|غير)\s*(?:ال)?(دخل|دخلي|راتب|راتبي|مصاريف|مصاريفي)\s+(.+)$/);
-  if (setExactMatch) {
-    const kind = setExactMatch[1];
-    const amt = extractAmountFromText(setExactMatch[2]);
-    if (amt > 0) {
-      const fund = getActiveFund();
-      const targetType = /دخل|راتب/.test(kind) ? 'income' : 'expense';
-      appState.transactions = appState.transactions.filter((t) => !(t.fundId === fund.id && t.type === targetType));
-      appState.transactions.unshift({
-        id: 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
-        fundId: fund.id,
-        type: targetType,
-        amount: amt,
-        paidAmount: 0,
-        desc: targetType === 'income' ? 'دخل' : 'مصاريف',
-        category: targetType === 'income' ? 'دخل وراتب' : 'أخرى',
-        person: '',
-        tags: [],
-        note: '',
-        addedBy: fund.member || 'أنا',
-        createdAt: new Date().toISOString()
-      });
-      lastVoiceTarget = targetType;
-      saveState();
-      window.renderAll();
-      replyAction(`✓ تم ضبط ${targetType === 'income' ? 'الدخل' : 'المصاريف'} على ${formatIQD(amt)}`);
-      return;
-    }
-  }
+  // 2. Safe Action commands (manual-only for destructive/overwrite edits)
   const addMatch = norm.match(/^(?:اريد\s*)?(?:ضيف|سجل|افتح\s*اضافه)\s*(?:ال)?(دخل|راتب|مصروف|دين|قرض)$/);
   if (addMatch) {
     const kind = addMatch[1];
@@ -530,19 +437,6 @@ window.handleVoiceCommand = function (rawText, fromVoice = true) {
     const amtEl = document.getElementById('revAmount');
     if (amtEl && amtEl.focus) amtEl.focus();
     replyAction(`أدخل مبلغ ال${kind} واحفظه`);
-    return;
-  }
-  if (/^(?:امسح|احذف|شيل|تراجع\s+عن)\s*(?:اخر\s*(?:معامله|قيد|شي|عمليه))?$/.test(norm) || /^تراجع$/.test(norm)) {
-    const fund = getActiveFund();
-    const idx = appState.transactions.findIndex((t) => t.fundId === fund.id);
-    if (idx === -1) {
-      replyAction('لا توجد معاملات لحذفها');
-      return;
-    }
-    const removed = appState.transactions.splice(idx, 1)[0];
-    saveState();
-    window.renderAll();
-    replyAction(`تم حذف آخر معاملة: ${removed.desc}`);
     return;
   }
   if (/(?:افتح|سوي|شارك|صور|توليد)\s*(?:ال)?(?:كشف|صوره|مشاركه)/.test(norm)) {
@@ -1197,6 +1091,57 @@ function computeFundSummary(fundId) {
   const balance = income - expense;
   return { income, expense, lent, borrowed, balance, list };
 }
+
+let editingStatType = 'income';
+
+window.openEditStatModal = function (type) {
+  editingStatType = type;
+  const fund = getActiveFund();
+  const sum = computeFundSummary(fund.id);
+  const meta = {
+    income: { title: 'تعديل الدخل', current: sum.income },
+    expense: { title: 'تعديل المصاريف', current: sum.expense },
+    lent: { title: 'تعديل القرض (لك)', current: sum.lent },
+    borrowed: { title: 'تعديل الدين (عليك)', current: sum.borrowed }
+  }[type] || { title: 'تعديل', current: 0 };
+
+  document.getElementById('editStatTitle').textContent = `✏️ ${meta.title}`;
+  document.getElementById('editStatCurrentInfo').textContent = `القيمة الحالية في "${fund.name}": ${formatIQD(meta.current)}`;
+  document.getElementById('editStatAmountInput').value = meta.current;
+  window.openModal('editStatModal');
+  setTimeout(() => {
+    const inp = document.getElementById('editStatAmountInput');
+    if (inp && inp.focus) inp.focus();
+  }, 50);
+};
+
+window.saveEditStat = function (zeroIt = false) {
+  const fund = getActiveFund();
+  const rawVal = zeroIt ? 0 : Math.max(0, parseFloat(document.getElementById('editStatAmountInput').value) || 0);
+  appState.transactions = appState.transactions.filter((t) => !(t.fundId === fund.id && t.type === editingStatType));
+  if (rawVal > 0) {
+    const labelMap = { income: 'دخل', expense: 'مصاريف', lent: 'قرض', borrowed: 'دين' };
+    const catMap = { income: 'دخل وراتب', expense: 'أخرى', lent: 'ديون وتسويات', borrowed: 'ديون وتسويات' };
+    appState.transactions.unshift({
+      id: 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+      fundId: fund.id,
+      type: editingStatType,
+      amount: rawVal,
+      paidAmount: 0,
+      desc: labelMap[editingStatType] || 'تعديل يدوي',
+      category: catMap[editingStatType] || 'أخرى',
+      person: '',
+      tags: [],
+      note: 'تعديل يدوي',
+      addedBy: fund.member || 'أنا',
+      createdAt: new Date().toISOString()
+    });
+  }
+  saveState();
+  window.closeModal('editStatModal');
+  window.renderAll();
+  showToast(rawVal === 0 ? '✓ تم التصفير بنجاح' : `✓ تم التعديل إلى ${formatIQD(rawVal)}`);
+};
 
 window.openBalanceMatch = function () {
   const fund = getActiveFund();

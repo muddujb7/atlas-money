@@ -5,21 +5,24 @@ rules_version = '2';
 //   ownerId: string (required, immutable, == request.auth.uid, size <= 128)
 //   activeFundId: string (required, size 1..80)
 //   funds: list (required, size 1..20)
-//   quickPins: list (optional, size <= 30)
+//   quickPins, transactions, archives, goals, bills, installments: lists
+//   updatedAt: string (optional, size <= 40)
+//
+// Collection shared_funds (ID: {shareId} invite code) ->
+//   ownerId: string (required, immutable, size 1..128)
+//   memberIds: list of unique UIDs (required, size 1..10)
+//   name: string (required, size 1..80)
+//   budget: number (optional, >= 0)
 //   transactions: list (required, size <= 2000)
-//   archives: list (optional, size <= 100)
-//   goals: list (optional, size <= 50)
-//   bills: list (optional, size <= 50)
-//   installments: list (optional, size <= 50)
 //   updatedAt: string (optional, size <= 40)
 //
 // Access Matrix:
-// Collection wallets/{walletId} ->
-//   get: owner only (request.auth.uid == walletId)
-//   list: denied (false)
-//   create: owner only (walletId == request.auth.uid && ownerId == request.auth.uid && isValidWalletState)
-//   update: owner only (walletId == request.auth.uid && ownerId immutable && isValidWalletState)
-//   delete: owner only (walletId == request.auth.uid)
+// Collection wallets/{walletId} -> get/create/update/delete: owner only; list: false
+// Collection shared_funds/{shareId} ->
+//   get: members only; list: false;
+//   create: authenticated user with ownerId == uid && memberIds == [uid];
+//   update: existing members (data/transactions) OR authenticated user appending self to memberIds;
+//   delete: owner only
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -62,6 +65,18 @@ service cloud.firestore {
         && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 40));
     }
 
+    function isValidSharedFund(data) {
+      return hasRequiredFields(['ownerId', 'memberIds', 'name', 'transactions'])
+        && hasOnlyAllowedFields(['ownerId', 'memberIds', 'name', 'budget', 'transactions', 'updatedAt'])
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.memberIds is list && data.memberIds.size() >= 1 && data.memberIds.size() <= 10
+        && data.memberIds.toSet().size() == data.memberIds.size()
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 80
+        && (!('budget' in data) || (data.budget is number && data.budget >= 0))
+        && data.transactions is list && data.transactions.size() <= 2000
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 40));
+    }
+
     match /wallets/{walletId} {
       allow get: if isOwner(walletId);
       allow list: if false;
@@ -73,6 +88,32 @@ service cloud.firestore {
         && request.resource.data.ownerId == resource.data.ownerId
         && isValidWalletState(request.resource.data);
       allow delete: if isOwner(walletId);
+    }
+
+    match /shared_funds/{shareId} {
+      allow get: if isAuthenticated()
+        && (request.auth.uid in resource.data.memberIds || resource.data.ownerId == request.auth.uid);
+      allow list: if false;
+      allow create: if isAuthenticated()
+        && shareId.size() >= 8 && shareId.size() <= 64
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.memberIds == [request.auth.uid]
+        && isValidSharedFund(request.resource.data);
+      allow update: if isAuthenticated()
+        && areImmutableFieldsUnchanged(['ownerId'])
+        && request.resource.data.ownerId == resource.data.ownerId
+        && isValidSharedFund(request.resource.data)
+        && (
+          (request.auth.uid in resource.data.memberIds && areImmutableFieldsUnchanged(['memberIds']))
+          || (
+            !(request.auth.uid in resource.data.memberIds)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'updatedAt'])
+            && request.resource.data.memberIds.hasAll(resource.data.memberIds)
+            && request.resource.data.memberIds.size() == resource.data.memberIds.size() + 1
+            && request.auth.uid in request.resource.data.memberIds
+          )
+        );
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
     }
   }
 }

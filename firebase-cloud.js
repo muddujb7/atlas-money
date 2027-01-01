@@ -1,6 +1,6 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js';
-import { getFirestore, doc, setDoc, onSnapshot } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
+import { getFirestore, doc, getDoc, setDoc, updateDoc, arrayUnion, onSnapshot } from 'https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js';
 
 const standaloneUrl = new URL(window.location.href);
 if (standaloneUrl.hostname === '127.0.0.1') {
@@ -20,7 +20,9 @@ export const OperationType = {
 let auth = null;
 let db = null;
 let unsubSnapshot = null;
+const sharedUnsubs = new Map();
 let lastWrittenIso = '';
+const lastSharedWriteIso = new Map();
 
 export function handleFirestoreError(error, operationType, path) {
   const u = auth?.currentUser;
@@ -133,9 +135,45 @@ export async function signOutCloud() {
   }
 }
 
+function clearSharedWatchers() {
+  for (const unsub of sharedUnsubs.values()) {
+    try { unsub(); } catch {}
+  }
+  sharedUnsubs.clear();
+}
+
+function watchSharedFunds(fundIds) {
+  if (!db || !auth?.currentUser) return;
+  const wanted = new Set(fundIds || []);
+  for (const [id, unsub] of sharedUnsubs.entries()) {
+    if (!wanted.has(id)) {
+      try { unsub(); } catch {}
+      sharedUnsubs.delete(id);
+    }
+  }
+  for (const shareId of wanted) {
+    if (sharedUnsubs.has(shareId)) continue;
+    const path = `shared_funds/${shareId}`;
+    const unsub = onSnapshot(
+      doc(db, 'shared_funds', shareId),
+      (snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data();
+        if (data.updatedAt && data.updatedAt === lastSharedWriteIso.get(shareId)) return;
+        if (typeof window.__applySharedFundUpdate === 'function') {
+          window.__applySharedFundUpdate(shareId, data);
+        }
+      },
+      (err) => handleFirestoreError(err, OperationType.GET, path)
+    );
+    sharedUnsubs.set(shareId, unsub);
+  }
+}
+
 window.cloudAuthSignIn = signInWithGoogle;
 window.cloudAuthSignOut = signOutCloud;
 window.cloudIsSignedIn = () => Boolean(auth?.currentUser);
+window.cloudWatchSharedFunds = watchSharedFunds;
 
 window.cloudSyncSave = async (stateSnapshot) => {
   if (!auth || !db) return;
@@ -145,6 +183,74 @@ window.cloudSyncSave = async (stateSnapshot) => {
     if (!user) return;
   }
   await writeWalletToCloud(user, stateSnapshot);
+};
+
+window.cloudCreateSharedFund = async (name, budget = 0) => {
+  if (!auth || !db) return null;
+  let user = auth.currentUser;
+  if (!user) {
+    user = await signInWithGoogle();
+    if (!user) return null;
+  }
+  const shareId = 'sf_' + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
+  const path = `shared_funds/${shareId}`;
+  const updatedAt = new Date().toISOString();
+  lastSharedWriteIso.set(shareId, updatedAt);
+  try {
+    await setDoc(doc(db, 'shared_funds', shareId), {
+      ownerId: user.uid,
+      memberIds: [user.uid],
+      name: String(name).slice(0, 80),
+      budget: Number(budget) || 0,
+      transactions: [],
+      updatedAt
+    });
+    return shareId;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, path);
+    return null;
+  }
+};
+
+window.cloudJoinSharedFund = async (shareId) => {
+  if (!auth || !db) return null;
+  let user = auth.currentUser;
+  if (!user) {
+    user = await signInWithGoogle();
+    if (!user) return null;
+  }
+  const cleanId = String(shareId || '').trim();
+  if (!cleanId) return null;
+  const path = `shared_funds/${cleanId}`;
+  const updatedAt = new Date().toISOString();
+  try {
+    await updateDoc(doc(db, 'shared_funds', cleanId), {
+      memberIds: arrayUnion(user.uid),
+      updatedAt
+    });
+    const snap = await getDoc(doc(db, 'shared_funds', cleanId));
+    return snap.exists() ? { id: cleanId, ...snap.data() } : null;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+    return null;
+  }
+};
+
+window.cloudSyncSharedFund = async (fund, transactions) => {
+  if (!auth?.currentUser || !db || !fund?.isShared) return;
+  const path = `shared_funds/${fund.id}`;
+  const updatedAt = new Date().toISOString();
+  lastSharedWriteIso.set(fund.id, updatedAt);
+  try {
+    await updateDoc(doc(db, 'shared_funds', fund.id), {
+      name: String(fund.name || 'صندوق مشترك').slice(0, 80),
+      budget: Number(fund.budget) || 0,
+      transactions: Array.isArray(transactions) ? transactions : [],
+      updatedAt
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, path);
+  }
 };
 
 async function initFirebase() {
@@ -161,6 +267,7 @@ async function initFirebase() {
         unsubSnapshot();
         unsubSnapshot = null;
       }
+      clearSharedWatchers();
       updateAuthUi(user);
       if (!user) return;
 
@@ -176,6 +283,9 @@ async function initFirebase() {
             }
           } else if (typeof window.__getAppStateSnapshot === 'function') {
             writeWalletToCloud(user, window.__getAppStateSnapshot());
+          }
+          if (typeof window.__getSharedFundIds === 'function') {
+            watchSharedFunds(window.__getSharedFundIds());
           }
         },
         (err) => handleFirestoreError(err, OperationType.GET, path)

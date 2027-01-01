@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=40" />
+  <link rel="stylesheet" href="./styles.css?v=41" />
 </head>
 <body>
   <div class="container">
@@ -51,6 +51,9 @@
           <div class="balance-amount" id="balanceDisplay">0 د.ع</div>
         </div>
         <div class="hero-actions">
+          <button class="hero-icon-btn" id="privacyToggleBtn" onclick="togglePrivacyMode()" title="إخفاء / إظهار الأرصدة" aria-label="إخفاء الأرصدة">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+          </button>
           <button class="hero-icon-btn" onclick="openModal('shareMenuModal')" title="مشاركة" aria-label="مشاركة">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path><polyline points="16 6 12 2 8 6"></polyline><line x1="12" y1="2" x2="12" y2="15"></line></svg>
           </button>
@@ -227,6 +230,13 @@
 
     <!-- Statistics Tab -->
     <section id="tab-stats" class="hidden">
+      <div class="panel-box" id="cycleReportBox" style="margin-bottom:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <h3 style="margin-bottom:0;">ملخص الدورة الحالية</h3>
+          <button class="icon-btn" style="padding:5px 11px; font-size:0.76rem;" onclick="openShareStatementImage()">حفظ كصورة</button>
+        </div>
+        <div id="cycleReportContent"></div>
+      </div>
       <div class="panel-box" id="monthCompareBox" style="margin-bottom:14px;">
         <h3>مقارنة مع الشهر / الدورة السابقة</h3>
         <div id="monthCompareContent"></div>
@@ -410,6 +420,7 @@
         <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); setTabByName('debts');">عرض الديون والتسويات</button>
         <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); setTabByName('funds');">الصناديق والنسخ الاحتياطي</button>
         <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); openModal('newFundModal');">+ إنشاء صندوق جديد</button>
+        <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); openModal('sharedFundModal');">صندوق مشترك حي (عائلة / شريك)</button>
         <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); openTransferModal();">تحويل مبلغ بين الصناديق</button>
         <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); shareActiveFund();">نسخ رابط مشاركة الصندوق</button>
         <button class="menu-item-btn hidden" id="cloudSignOutBtn" style="color:var(--danger);" onclick="closeModal('actionsMenuModal'); cloudAuthSignOut && cloudAuthSignOut();">تسجيل الخروج من Google</button>
@@ -550,6 +561,28 @@
     </div>
   </div>
 
+  <!-- Live Shared Fund Modal -->
+  <div class="modal hidden" id="sharedFundModal" onclick="if(event.target===this) closeModal('sharedFundModal')">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>صندوق مشترك حي (مزامنة فورية)</h3>
+        <button class="icon-btn" onclick="closeModal('sharedFundModal')">✕</button>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:10px; margin-bottom:16px; padding-bottom:14px; border-bottom:1px solid var(--border);">
+        <label class="label-muted">إنشاء صندوق مشترك جديد:</label>
+        <input id="sharedFundNameInput" type="text" class="field-input" placeholder="مثال: مصاريف البيت المشتركة" />
+        <input id="sharedFundBudgetInput" type="number" min="0" step="any" class="field-input" placeholder="سقف الميزانية الشهرية (اختياري)" />
+        <button class="primary-btn" onclick="createLiveSharedFund()">إنشاء ومشاركة الدعوة</button>
+        <div id="sharedFundInviteOut" class="hidden" style="font-size:0.84rem; padding:10px; border-radius:10px; background:var(--surface-elevated); border:1px solid var(--border); text-align:center;"></div>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <label class="label-muted">أو الانضمام لصندوق بكود دعوة:</label>
+        <input id="sharedFundJoinInput" type="text" class="field-input" placeholder="أدخل كود الصندوق (مثال: sf_...)" />
+        <button class="icon-btn" style="justify-content:center;" onclick="joinLiveSharedFund()">انضمام الآن</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Bottom Carbon Fade -->
   <div class="bottom-ambient-fade" aria-hidden="true"></div>
 
@@ -584,7 +617,7 @@
 
   <canvas id="statementCanvas" style="display:none;"></canvas>
   <div class="toast" id="toast">تم الحفظ</div>
-  <script type="module" src="./firebase-cloud.js?v=40"></script>
-  <script src="./app.js?v=40"></script>
+  <script type="module" src="./firebase-cloud.js?v=41"></script>
+  <script src="./app.js?v=41"></script>
 </body>
 </html>

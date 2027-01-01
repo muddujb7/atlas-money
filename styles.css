@@ -1312,3 +1312,13 @@ body.light .modal-box {
   font-weight: 900;
   letter-spacing: 0.2px;
 }
+
+body.privacy-mode .balance-amount,
+body.privacy-mode .stat-box strong,
+body.privacy-mode .tx-amount,
+body.privacy-mode .pulse-pill strong,
+body.privacy-mode #dailyAllowanceText {
+  filter: blur(8px);
+  user-select: none;
+  transition: filter 0.2s;
+}

@@ -59,7 +59,8 @@ function loadState() {
             payday: Number(f.payday) || 0,
             salaryAmount: Number(f.salaryAmount) || 0,
             autoAddSalary: !!f.autoAddSalary,
-            lastSalaryCycleKey: f.lastSalaryCycleKey || ''
+            lastSalaryCycleKey: f.lastSalaryCycleKey || '',
+            isShared: !!f.isShared
           })),
           quickPins: Array.isArray(parsed.quickPins) ? parsed.quickPins : [],
           transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
@@ -74,7 +75,7 @@ function loadState() {
   return defaultState();
 }
 
-function saveState() {
+function saveState(skipSharedSync = false) {
   try {
     if (typeof window.cloudIsSignedIn === 'function' && window.cloudIsSignedIn()) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
@@ -83,10 +84,34 @@ function saveState() {
   if (typeof window.cloudSyncSave === 'function') {
     window.cloudSyncSave(appState);
   }
+  if (!skipSharedSync && typeof window.cloudSyncSharedFund === 'function') {
+    const active = appState.funds.find((f) => f.id === appState.activeFundId);
+    if (active && active.isShared) {
+      const sharedTxs = appState.transactions.filter((t) => t.fundId === active.id);
+      window.cloudSyncSharedFund(active, sharedTxs);
+    }
+  }
 }
 
 window.__getAppStateSnapshot = function () {
   return appState;
+};
+
+window.__getSharedFundIds = function () {
+  return (appState.funds || []).filter((f) => f.isShared).map((f) => f.id);
+};
+
+window.__applySharedFundUpdate = function (shareId, data) {
+  if (!data || !Array.isArray(data.transactions)) return;
+  const fund = appState.funds.find((f) => f.id === shareId);
+  if (fund) {
+    fund.name = data.name || fund.name;
+    fund.budget = Number(data.budget) || 0;
+  }
+  const others = appState.transactions.filter((t) => t.fundId !== shareId);
+  appState.transactions = [...data.transactions, ...others];
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch {}
+  if (typeof window.renderAll === 'function') window.renderAll();
 };
 
 window.__applyCloudState = function (data) {
@@ -101,7 +126,8 @@ window.__applyCloudState = function (data) {
       payday: Number(f.payday) || 0,
       salaryAmount: Number(f.salaryAmount) || 0,
       autoAddSalary: !!f.autoAddSalary,
-      lastSalaryCycleKey: f.lastSalaryCycleKey || ''
+      lastSalaryCycleKey: f.lastSalaryCycleKey || '',
+      isShared: !!f.isShared
     })),
     quickPins: Array.isArray(data.quickPins) ? data.quickPins : [],
     transactions: Array.isArray(data.transactions) ? data.transactions : [],
@@ -111,6 +137,9 @@ window.__applyCloudState = function (data) {
     installments: Array.isArray(data.installments) ? data.installments : []
   };
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch {}
+  if (typeof window.cloudWatchSharedFunds === 'function') {
+    window.cloudWatchSharedFunds(window.__getSharedFundIds());
+  }
   if (typeof window.renderAll === 'function') window.renderAll();
 };
 
@@ -2394,6 +2423,58 @@ function renderBudgetBar(fund, list) {
   }
 }
 
+function renderCycleReport() {
+  const box = document.getElementById('cycleReportContent');
+  if (!box) return;
+  const fund = getActiveFund();
+  const sum = computeFundSummary(fund.id);
+  const exps = sum.list.filter((t) => t.type === 'expense');
+  if (!exps.length && sum.income === 0) {
+    box.innerHTML = '<div style="font-size:0.84rem; color:var(--muted);">سجّل أول دخلك أو مصاريفك ليظهر تقرير الدورة هنا.</div>';
+    return;
+  }
+  const savingsRate = sum.income > 0 ? Math.max(-100, Math.round(((sum.income - sum.expense) / sum.income) * 100)) : 0;
+  const byDay = {};
+  const byCat = {};
+  for (const t of exps) {
+    const dayKey = new Date(t.createdAt).toLocaleDateString('ar-IQ', { weekday: 'short', month: 'short', day: 'numeric' });
+    byDay[dayKey] = (byDay[dayKey] || 0) + t.amount;
+    byCat[t.category] = (byCat[t.category] || 0) + t.amount;
+  }
+  const topDay = Object.entries(byDay).sort((a, b) => b[1] - a[1])[0];
+  const topCat = Object.entries(byCat).sort((a, b) => b[1] - a[1])[0];
+  const topCatPct = topCat && sum.expense > 0 ? Math.round((topCat[1] / sum.expense) * 100) : 0;
+
+  box.innerHTML = `
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(145px, 1fr)); gap:8px;">
+      <div class="stat-box"><span>نسبة التوفير</span><strong style="color:${savingsRate >= 0 ? 'var(--accent)' : 'var(--danger)'}">${savingsRate}%</strong></div>
+      <div class="stat-box"><span>أعلى فئة صرف</span><strong>${topCat ? `${escapeHtml(topCat[0])} (${topCatPct}%)` : '—'}</strong></div>
+      <div class="stat-box"><span>أكثر يوم صرفاً</span><strong>${topDay ? `${escapeHtml(topDay[0])} · ${formatIQD(topDay[1])}` : '—'}</strong></div>
+      <div class="stat-box"><span>عدد المعاملات</span><strong>${sum.list.length}</strong></div>
+    </div>
+  `;
+}
+
+window.togglePrivacyMode = function () {
+  document.body.classList.toggle('privacy-mode');
+  const isPrivate = document.body.classList.contains('privacy-mode');
+  try { localStorage.setItem('mahfaztak_privacy', isPrivate ? '1' : '0'); } catch {}
+  const btn = document.getElementById('privacyToggleBtn');
+  if (btn) {
+    btn.innerHTML = isPrivate
+      ? '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>'
+      : '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>';
+  }
+  triggerHaptic(8);
+  showToast(isPrivate ? 'تم تفعيل وضع الخصوصية' : 'تم إظهار الأرقام');
+};
+
+try {
+  if (localStorage.getItem('mahfaztak_privacy') === '1') {
+    document.body.classList.add('privacy-mode');
+  }
+} catch {}
+
 window.renderAll = function () {
   renderFundSelector();
   renderQuickPins();
@@ -2407,6 +2488,7 @@ window.renderAll = function () {
   document.getElementById('lentTotal').textContent = formatIQD(sum.lent);
   document.getElementById('borrowedTotal').textContent = formatIQD(sum.borrowed);
   renderBudgetBar(fund, sum.list);
+  renderCycleReport();
   renderMonthComparison();
   renderInstallments();
   renderGoals();
@@ -2695,6 +2777,98 @@ window.shareGeneratedStatement = async function () {
   document.getElementById('statementDownloadLink').click();
   showToast('تم حفظ الصورة للمشاركة');
 };
+
+window.createLiveSharedFund = async function () {
+  const name = (document.getElementById('sharedFundNameInput')?.value || '').trim();
+  const budget = Math.max(0, parseFloat(document.getElementById('sharedFundBudgetInput')?.value) || 0);
+  if (!name) { showToast('أدخل اسم الصندوق المشترك'); return; }
+  if (typeof window.cloudCreateSharedFund !== 'function') {
+    showToast('المزامنة السحابية غير متوفرة');
+    return;
+  }
+  const shareId = await window.cloudCreateSharedFund(name, budget);
+  if (!shareId) return;
+  appState.funds.push({
+    id: shareId,
+    name: `${name} (مشترك)`,
+    member: 'أنا',
+    budget,
+    payday: 0,
+    salaryAmount: 0,
+    autoAddSalary: false,
+    lastSalaryCycleKey: '',
+    isShared: true
+  });
+  appState.activeFundId = shareId;
+  saveState(true);
+  if (typeof window.cloudWatchSharedFunds === 'function') {
+    window.cloudWatchSharedFunds(window.__getSharedFundIds());
+  }
+  window.renderAll();
+  const inviteEl = document.getElementById('sharedFundInviteOut');
+  if (inviteEl) {
+    const inviteUrl = `${window.location.origin}${window.location.pathname}?join=${encodeURIComponent(shareId)}`;
+    inviteEl.innerHTML = `كود الدعوة: <strong>${escapeHtml(shareId)}</strong><br><button class="icon-btn" style="margin-top:8px;" onclick="copySharedInviteLink('${escapeHtml(shareId)}')">نسخ رابط الدعوة</button>`;
+    inviteEl.classList.remove('hidden');
+  }
+  document.getElementById('sharedFundNameInput').value = '';
+  document.getElementById('sharedFundBudgetInput').value = '';
+  triggerHaptic(14);
+  showToast('تم إنشاء الصندوق المشترك الحي');
+};
+
+window.joinLiveSharedFund = async function () {
+  const code = (document.getElementById('sharedFundJoinInput')?.value || '').trim();
+  if (!code) { showToast('أدخل كود الدعوة أولاً'); return; }
+  if (typeof window.cloudJoinSharedFund !== 'function') {
+    showToast('المزامنة السحابية غير متوفرة');
+    return;
+  }
+  const data = await window.cloudJoinSharedFund(code);
+  if (!data) { showToast('تعذر الانضمام — تأكد من الكود وتسجيل الدخول'); return; }
+  if (!appState.funds.some((f) => f.id === data.id)) {
+    appState.funds.push({
+      id: data.id,
+      name: `${data.name || 'صندوق مشترك'} (مشترك)`,
+      member: 'أنا',
+      budget: Number(data.budget) || 0,
+      payday: 0,
+      salaryAmount: 0,
+      autoAddSalary: false,
+      lastSalaryCycleKey: '',
+      isShared: true
+    });
+  }
+  if (Array.isArray(data.transactions)) {
+    const others = appState.transactions.filter((t) => t.fundId !== data.id);
+    appState.transactions = [...data.transactions, ...others];
+  }
+  appState.activeFundId = data.id;
+  saveState(true);
+  if (typeof window.cloudWatchSharedFunds === 'function') {
+    window.cloudWatchSharedFunds(window.__getSharedFundIds());
+  }
+  window.closeModal('sharedFundModal');
+  window.renderAll();
+  triggerHaptic(14);
+  showToast(`تم الانضمام إلى "${data.name || 'الصندوق المشترك'}"`);
+};
+
+window.copySharedInviteLink = async function (shareId) {
+  const inviteUrl = `${window.location.origin}${window.location.pathname}?join=${encodeURIComponent(shareId)}`;
+  await copyTextSafe(inviteUrl);
+  showToast('تم نسخ رابط الدعوة للمشاركة');
+};
+
+try {
+  const joinParam = new URLSearchParams(window.location.search).get('join');
+  if (joinParam) {
+    const inp = document.getElementById('sharedFundJoinInput');
+    if (inp) inp.value = joinParam;
+    window.openModal('sharedFundModal');
+    window.history.replaceState({}, '', window.location.pathname);
+  }
+} catch {}
 
 populateCategorySelects();
 window.renderAll();

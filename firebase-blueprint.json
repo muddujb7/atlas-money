@@ -48,12 +48,49 @@
         }
       },
       "required": ["ownerId", "activeFundId", "funds", "transactions"]
+    },
+    "SharedFund": {
+      "title": "SharedFund",
+      "description": "Real-time shared fund between family members or partners",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Creator UID"
+        },
+        "memberIds": {
+          "type": "array",
+          "description": "List of member UIDs"
+        },
+        "name": {
+          "type": "string",
+          "description": "Shared fund name",
+          "maxLength": 80
+        },
+        "budget": {
+          "type": "number",
+          "description": "Optional monthly budget"
+        },
+        "transactions": {
+          "type": "array",
+          "description": "Shared fund transactions"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO timestamp"
+        }
+      },
+      "required": ["ownerId", "memberIds", "name", "transactions"]
     }
   },
   "firestore": {
     "/wallets/{walletId}": {
       "schema": "WalletState",
       "description": "Per-user wallet document keyed by Firebase Auth UID"
+    },
+    "/shared_funds/{shareId}": {
+      "schema": "SharedFund",
+      "description": "Real-time shared fund document keyed by invite code"
     }
   }
 }

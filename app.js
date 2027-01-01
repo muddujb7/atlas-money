@@ -1750,8 +1750,8 @@ function checkPaydayCycle() {
   const range = getPaydayCycleRange(fund.payday);
   if (chip) {
     chip.textContent = range.daysLeft === 0
-      ? `🗓️ اليوم موعد الراتب (${range.nextDateLabel})`
-      : `🗓️ الراتب القادم: ${range.nextDateLabel} (باقي ${range.daysLeft} يوم)`;
+      ? `اليوم موعد الراتب (${range.nextDateLabel})`
+      : `الراتب القادم: ${range.nextDateLabel} (باقي ${range.daysLeft} يوم)`;
   }
 
   const isNewCycle = fund.lastSalaryCycleKey !== range.cycleKey;
@@ -2116,11 +2116,11 @@ window.renderAll = function () {
       dailyEl.classList.remove('hidden', 'warn');
       if (sum.balance > 0) {
         const perDay = Math.floor(sum.balance / days);
-        dailyEl.textContent = `💡 المتاح للصرف يومياً: ${formatIQD(perDay)} حتى يوم الراتب`;
+        dailyEl.textContent = `المتاح للصرف يومياً: ${formatIQD(perDay)} حتى يوم الراتب`;
         if (todayLimitEl) todayLimitEl.innerHTML = `المتاح لليوم: <strong style="color:var(--accent);">${formatIQD(perDay)}</strong>`;
       } else {
         dailyEl.classList.add('warn');
-        dailyEl.textContent = '⚠️ الرصيد منخفض — انتبه للصرف حتى يوم الراتب';
+        dailyEl.textContent = 'الرصيد منخفض — انتبه للصرف حتى يوم الراتب';
         if (todayLimitEl) todayLimitEl.innerHTML = `المتاح لليوم: <strong style="color:var(--danger);">0 د.ع</strong>`;
       }
     } else {

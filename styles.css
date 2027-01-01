@@ -923,16 +923,16 @@ body.light .modal-box {
 }
 
 .payday-sub {
-  font-size: 0.78rem;
+  font-size: clamp(0.74rem, 3vw, 0.82rem);
   color: var(--muted);
-  margin-top: 2px;
+  margin-bottom: 4px;
   font-weight: 600;
 }
 
 .daily-allowance-sub {
-  font-size: 0.8rem;
+  font-size: clamp(0.76rem, 3.1vw, 0.84rem);
   color: var(--accent);
-  margin-top: 4px;
+  margin-bottom: 10px;
   font-weight: 700;
 }
 

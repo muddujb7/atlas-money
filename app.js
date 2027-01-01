@@ -1011,12 +1011,32 @@ window.renderAll = function () {
   renderFunds();
 };
 
-window.setTab = function (tab, btn) {
-  document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
-  btn.classList.add('active');
-  ['tx', 'debts', 'stats', 'funds'].forEach((t) => {
+window.addQuickAmount = function (delta) {
+  const el = document.getElementById('revAmount');
+  if (!el) return;
+  const cur = parseFloat(el.value) || 0;
+  el.value = cur + delta;
+};
+
+window.setTabByName = function (tab) {
+  const tabOrder = ['tx', 'debts', 'stats', 'funds'];
+  const idx = tabOrder.indexOf(tab);
+  const topBtns = document.querySelectorAll('.tabs-bar .tab-btn');
+  topBtns.forEach((b, i) => b.classList.toggle('active', i === idx));
+  document.querySelectorAll('#mobileBottomNav .bnav-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.tab === tab);
+  });
+  tabOrder.forEach((t) => {
     document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
   });
+};
+
+window.setTab = function (tab, btn) {
+  window.setTabByName(tab);
+  if (btn) {
+    document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+  }
 };
 
 window.openModal = function (id) { document.getElementById(id).classList.remove('hidden'); };

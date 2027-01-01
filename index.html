@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=23" />
+  <link rel="stylesheet" href="./styles.css?v=24" />
 </head>
 <body>
   <div class="container">
@@ -33,7 +33,7 @@
       </div>
     </header>
 
-    <!-- Balance & Summary Card -->
+    <!-- Balance & Summary Card (Fintech Glass Hero) -->
     <section class="summary-card">
       <div class="summary-top">
         <div>
@@ -42,10 +42,17 @@
           <div class="payday-sub" id="paydayChipText"></div>
           <div class="daily-allowance-sub hidden" id="dailyAllowanceText"></div>
         </div>
-        <div style="display:flex; gap:8px;">
-          <button class="glass-pill" onclick="openModal('shareMenuModal')">📤 مشاركة</button>
-          <button class="glass-pill" onclick="openModal('settingsMenuModal')">⚙️ ضبط</button>
+        <div class="hero-actions">
+          <button class="hero-icon-btn" onclick="openModal('shareMenuModal')" title="مشاركة">📤</button>
+          <button class="hero-icon-btn" onclick="openModal('settingsMenuModal')" title="ضبط">⚙️</button>
         </div>
+      </div>
+
+      <!-- Today's Pulse Strip -->
+      <div class="today-pulse-strip" id="todayPulseStrip">
+        <span>صرفت اليوم: <strong id="todaySpentPulse">0 د.ع</strong></span>
+        <span class="pulse-sep">·</span>
+        <span id="todayLimitPulse">المتاح لليوم: <strong>—</strong></span>
       </div>
 
       <!-- Payday Prompt Banner (when due & manual) -->
@@ -351,6 +358,8 @@
         <button class="icon-btn" onclick="closeModal('actionsMenuModal')">✕</button>
       </div>
       <div class="menu-stack">
+        <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); setTabByName('debts');">🤝 عرض الديون والتسويات</button>
+        <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); setTabByName('funds');">💼 الصناديق والنسخ الاحتياطي</button>
         <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); openModal('newFundModal');">+ إنشاء صندوق جديد</button>
         <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); openTransferModal();">⇄ تحويل مبلغ بين الصناديق</button>
         <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); shareActiveFund();">🔗 نسخ رابط مشاركة الصندوق</button>
@@ -421,6 +430,6 @@
 
   <canvas id="statementCanvas" style="display:none;"></canvas>
   <div class="toast" id="toast">تم الحفظ ✓</div>
-  <script src="./app.js?v=23"></script>
+  <script src="./app.js?v=24"></script>
 </body>
 </html>

@@ -1310,12 +1310,29 @@ window.renderTransactions = function () {
   }
 
   const typeLabel = { expense: 'مصروف', income: 'دخل', lent: 'أقرضت', borrowed: 'اقترضت' };
+  const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const oneDayMs = 24 * 3600 * 1000;
+  const getDateBucket = (iso) => {
+    const d = new Date(iso);
+    const dMid = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const diffDays = Math.round((todayMidnight - dMid) / oneDayMs);
+    if (diffDays <= 0) return 'اليوم';
+    if (diffDays === 1) return 'أمس';
+    if (diffDays <= 7) return 'هذا الأسبوع';
+    return 'سابقاً';
+  };
+
+  let lastBucket = '';
   box.innerHTML = filtered.map((t) => {
+    const bucket = getDateBucket(t.createdAt);
+    const headerHtml = bucket !== lastBucket ? `<div class="tx-date-header">${bucket}</div>` : '';
+    lastBucket = bucket;
     const dt = new Date(t.createdAt).toLocaleDateString('ar-IQ', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     const sign = t.type === 'income' ? '+' : (t.type === 'expense' ? '-' : '');
     const tagsHtml = (t.tags || []).map((tg) => `<span class="tag-chip">${escapeHtml(tg)}</span>`).join('');
     const meta = getCategoryMeta(t.category, t.type);
     return `
+      ${headerHtml}
       <article class="tx-card" onclick="if(!event.target.closest('button')) this.classList.toggle('expanded')">
         <div class="tx-main-row">
           <div class="tx-start">
@@ -1676,6 +1693,14 @@ window.renderAll = function () {
   renderBudgetBar(fund, sum.list);
   renderArchives();
 
+  const todayStr = new Date().toDateString();
+  const todaySpent = sum.list
+    .filter((t) => t.type === 'expense' && new Date(t.createdAt).toDateString() === todayStr)
+    .reduce((s, t) => s + t.amount, 0);
+  const todaySpentEl = document.getElementById('todaySpentPulse');
+  if (todaySpentEl) todaySpentEl.textContent = formatIQD(todaySpent);
+
+  const todayLimitEl = document.getElementById('todayLimitPulse');
   const dailyEl = document.getElementById('dailyAllowanceText');
   if (dailyEl) {
     if (fund.payday > 0) {
@@ -1685,12 +1710,15 @@ window.renderAll = function () {
       if (sum.balance > 0) {
         const perDay = Math.floor(sum.balance / days);
         dailyEl.textContent = `💡 المتاح للصرف يومياً: ${formatIQD(perDay)} حتى يوم الراتب`;
+        if (todayLimitEl) todayLimitEl.innerHTML = `المتاح لليوم: <strong style="color:var(--accent);">${formatIQD(perDay)}</strong>`;
       } else {
         dailyEl.classList.add('warn');
         dailyEl.textContent = '⚠️ الرصيد منخفض — انتبه للصرف حتى يوم الراتب';
+        if (todayLimitEl) todayLimitEl.innerHTML = `المتاح لليوم: <strong style="color:var(--danger);">0 د.ع</strong>`;
       }
     } else {
       dailyEl.classList.add('hidden');
+      if (todayLimitEl) todayLimitEl.innerHTML = `الصافي: <strong>${formatIQD(sum.balance)}</strong>`;
     }
   }
 

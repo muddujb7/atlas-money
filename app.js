@@ -2589,6 +2589,15 @@ function renderFundSelector() {
   sel.innerHTML = appState.funds.map((f) => `<option value="${escapeHtml(f.id)}" ${f.id === appState.activeFundId ? 'selected' : ''}>${escapeHtml(f.name)}</option>`).join('');
 }
 
+window.toggleTxFilters = function () {
+  const drawer = document.getElementById('txFiltersDrawer');
+  const btn = document.getElementById('txFilterToggleBtn');
+  if (!drawer) return;
+  const opening = drawer.classList.contains('hidden');
+  drawer.classList.toggle('hidden', !opening);
+  if (btn) btn.classList.toggle('active', opening);
+};
+
 window.clearTxFilters = function () {
   const s = document.getElementById('txSearch');
   const tf = document.getElementById('txTypeFilter');
@@ -2601,6 +2610,8 @@ window.clearTxFilters = function () {
   window.renderTransactions();
 };
 
+let lastTopTxId = null;
+
 window.renderTransactions = function () {
   const fund = getActiveFund();
   const sum = computeFundSummary(fund.id);
@@ -2608,6 +2619,12 @@ window.renderTransactions = function () {
   const typeFilter = document.getElementById('txTypeFilter')?.value || 'all';
   const dateFilter = document.getElementById('txDateFilter')?.value || 'all';
   const catFilter = document.getElementById('txCatFilter')?.value || 'all';
+  const hasDropdownFilters = typeFilter !== 'all' || dateFilter !== 'all' || catFilter !== 'all';
+  const filterBtn = document.getElementById('txFilterToggleBtn');
+  const filterDrawer = document.getElementById('txFiltersDrawer');
+  if (filterBtn) {
+    filterBtn.classList.toggle('active', hasDropdownFilters || Boolean(filterDrawer && !filterDrawer.classList.contains('hidden')));
+  }
 
   const now = new Date();
   const todayStr = now.toDateString();
@@ -2639,7 +2656,7 @@ window.renderTransactions = function () {
   });
 
   const summaryBar = document.getElementById('txSearchSummary');
-  const isFiltered = Boolean(query || typeFilter !== 'all' || dateFilter !== 'all' || catFilter !== 'all');
+  const isFiltered = Boolean(query || hasDropdownFilters);
   if (summaryBar) {
     if (isFiltered) {
       const fExp = filtered.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
@@ -2695,18 +2712,34 @@ window.renderTransactions = function () {
     return 'سابقاً';
   };
 
+  const bucketExpenseTotals = {};
+  for (const t of filtered) {
+    if (t.type === 'expense') {
+      const b = getDateBucket(t.createdAt);
+      bucketExpenseTotals[b] = (bucketExpenseTotals[b] || 0) + t.amount;
+    }
+  }
+
+  const newestId = filtered[0]?.id || null;
+  const isNewTop = Boolean(newestId && lastTopTxId && newestId !== lastTopTxId);
+  lastTopTxId = newestId;
+
   let lastBucket = '';
-  box.innerHTML = filtered.map((t) => {
+  box.innerHTML = filtered.map((t, idx) => {
     const bucket = getDateBucket(t.createdAt);
-    const headerHtml = bucket !== lastBucket ? `<div class="tx-date-header">${bucket}</div>` : '';
+    const bExp = bucketExpenseTotals[bucket] || 0;
+    const headerHtml = bucket !== lastBucket
+      ? `<div class="tx-date-header"><span>${bucket}</span>${bExp > 0 ? `<small>صرف: ${formatIQD(bExp)}</small>` : ''}</div>`
+      : '';
     lastBucket = bucket;
     const dt = new Date(t.createdAt).toLocaleDateString('ar-IQ', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     const sign = t.type === 'income' ? '+' : (t.type === 'expense' ? '-' : '');
     const tagsHtml = (t.tags || []).map((tg) => `<span class="tag-chip">${escapeHtml(tg)}</span>`).join('');
     const meta = getCategoryMeta(t.category, t.type);
+    const animCls = (idx === 0 && isNewTop) ? ' tx-new' : '';
     return `
       ${headerHtml}
-      <article class="tx-card" data-tx-id="${escapeHtml(t.id)}" onclick="if(!event.target.closest('button')) this.classList.toggle('expanded')">
+      <article class="tx-card${animCls}" data-tx-id="${escapeHtml(t.id)}" onclick="if(!event.target.closest('button')) this.classList.toggle('expanded')">
         <div class="tx-main-row">
           <div class="tx-start">
             <div class="tx-cat-icon ${meta.cls}" aria-hidden="true">${meta.icon}</div>
@@ -3678,6 +3711,72 @@ function renderSalaryFlow() {
   `;
 }
 
+let lastRenderedBalance = null;
+let balanceAnimRaf = null;
+
+function animateBalanceTo(target) {
+  const el = document.getElementById('balanceDisplay');
+  if (!el) return;
+  const card = document.querySelector('.summary-card');
+  if (lastRenderedBalance === null || lastRenderedBalance === target || typeof requestAnimationFrame !== 'function') {
+    lastRenderedBalance = target;
+    el.textContent = formatIQD(target);
+    return;
+  }
+  const from = lastRenderedBalance;
+  lastRenderedBalance = target;
+  if (card) {
+    card.classList.remove('pulse-income', 'pulse-expense');
+    card.classList.add(target > from ? 'pulse-income' : 'pulse-expense');
+    setTimeout(() => card.classList.remove('pulse-income', 'pulse-expense'), 650);
+  }
+  if (balanceAnimRaf) cancelAnimationFrame(balanceAnimRaf);
+  const start = performance.now ? performance.now() : Date.now();
+  const duration = 420;
+  const step = (now) => {
+    const t = Math.min(1, ((now || Date.now()) - start) / duration);
+    const eased = 1 - Math.pow(1 - t, 3);
+    el.textContent = formatIQD(Math.round(from + (target - from) * eased));
+    if (t < 1) {
+      balanceAnimRaf = requestAnimationFrame(step);
+    } else {
+      el.textContent = formatIQD(target);
+      balanceAnimRaf = null;
+    }
+  };
+  balanceAnimRaf = requestAnimationFrame(step);
+}
+
+function updateFloatingMicToggleBtn() {
+  const btn = document.getElementById('floatingMicToggleBtn');
+  if (!btn) return;
+  const hidden = document.body.classList.contains('hide-floating-mic');
+  btn.textContent = hidden ? 'المايك العائم: مخفي (اضغط للإظهار)' : 'المايك العائم: ظاهر (اضغط للإخفاء)';
+}
+
+window.toggleFloatingMic = function () {
+  document.body.classList.toggle('hide-floating-mic');
+  const hidden = document.body.classList.contains('hide-floating-mic');
+  try { localStorage.setItem('mahfaztak_hide_fab', hidden ? '1' : '0'); } catch {}
+  updateFloatingMicToggleBtn();
+  triggerHaptic(8);
+  showToast(hidden ? 'تم إخفاء المايك العائم' : 'تم إظهار المايك العائم');
+};
+
+try {
+  if (localStorage.getItem('mahfaztak_hide_fab') === '1') {
+    document.body.classList.add('hide-floating-mic');
+  }
+  updateFloatingMicToggleBtn();
+} catch {}
+
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+  window.addEventListener('scroll', () => {
+    const hdr = document.querySelector('.top-header');
+    if (hdr) hdr.classList.toggle('scrolled', (window.scrollY || 0) > 16);
+  }, { passive: true });
+}
+
 window.renderAll = function () {
   renderFundSelector();
   renderQuickPins();
@@ -3686,7 +3785,7 @@ window.renderAll = function () {
   const fund = getActiveFund();
   const sum = computeFundSummary(fund.id);
   document.getElementById('fundSubtitle').textContent = `رصيد "${fund.name}"`;
-  document.getElementById('balanceDisplay').textContent = formatIQD(sum.balance);
+  animateBalanceTo(sum.balance);
   document.getElementById('incomeTotal').textContent = formatIQD(sum.income);
   document.getElementById('expenseTotal').textContent = formatIQD(sum.expense);
   document.getElementById('lentTotal').textContent = formatIQD(sum.lent);

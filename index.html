@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
   <title>محفظتك | تتبّع المصاريف والديون</title>
   <meta name="description" content="محفظتك يجمع مصاريفك ودخلك وديونك بالدينار العراقي في مكان واحد، مع إدخال صوتي ذكي يفهم اللهجة العراقية، صناديق متعددة، وإحصائيات أسبوعية." />
   <meta name="robots" content="index, follow" />
@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=59" />
+  <link rel="stylesheet" href="./styles.css?v=60" />
 </head>
 <body>
   <div class="container">
@@ -239,8 +239,14 @@
 
     <!-- Transactions Tab -->
     <section id="tab-tx">
-      <div class="filters-row">
+      <div class="tx-search-bar">
         <input id="txSearch" type="search" class="field-input" placeholder="ابحث بالوصف أو #التاغ..." oninput="renderTransactions()" />
+        <button type="button" id="txFilterToggleBtn" class="icon-btn tx-filter-toggle" onclick="toggleTxFilters()" title="خيارات الفلترة">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+          <span>فلتر</span>
+        </button>
+      </div>
+      <div class="filters-row filters-drawer hidden" id="txFiltersDrawer">
         <select id="txTypeFilter" class="field-input" onchange="renderTransactions()">
           <option value="all">كل الأنواع</option>
           <option value="expense">مصاريف فقط</option>
@@ -467,6 +473,7 @@
       <div class="menu-stack">
         <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); openManualEntry();">+ تسجيل معاملة يدوياً</button>
         <button class="menu-item-btn" id="ttsMuteBtn" onclick="toggleTtsMute(); closeModal('actionsMenuModal');">تفعيل / كتم الرد الصوتي</button>
+        <button class="menu-item-btn" id="floatingMicToggleBtn" onclick="toggleFloatingMic(); closeModal('actionsMenuModal');">إخفاء / إظهار المايك العائم</button>
         <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); testMicSensitivity();">فحص حساسية المايك والعزل</button>
         <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); setTabByName('debts');">عرض الديون والتسويات</button>
         <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); setTabByName('funds');">الصناديق والنسخ الاحتياطي</button>
@@ -701,7 +708,7 @@
 
   <canvas id="statementCanvas" style="display:none;"></canvas>
   <div class="toast" id="toast">تم الحفظ</div>
-  <script type="module" src="./firebase-cloud.js?v=58"></script>
-  <script src="./app.js?v=58"></script>
+  <script type="module" src="./firebase-cloud.js?v=60"></script>
+  <script src="./app.js?v=60"></script>
 </body>
 </html>

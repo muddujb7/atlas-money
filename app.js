@@ -168,7 +168,7 @@ function extractAmountFromText(raw) {
 
   for (const [w, val] of Object.entries(WORD_NUMS)) {
     if (new RegExp(`(?:^|\\s|ب)${w}(?:\\s|$)`).test(norm)) {
-      return val * 1000;
+      return val >= 100 ? val : val * 1000;
     }
   }
   return 0;
@@ -353,50 +353,147 @@ window.handleVoiceCommand = function (rawText, fromVoice = true) {
   window.instantSmartSave(fromVoice);
 };
 
-// --- VOICE RECOGNITION (ar-IQ) ---
+// --- MULTI-ITEM SPLITTER FOR CONTINUOUS SPEECH/TEXT ---
+function splitMultiTransactions(raw) {
+  const cleaned = String(raw ?? '').trim();
+  if (!cleaned) return [];
+  // First split on explicit delimiters (commas, newlines)
+  const coarse = cleaned.split(/[\n،,]+/).map((s) => s.trim()).filter(Boolean);
+  const amountWords = Object.keys(WORD_NUMS).map((w) => `ب?${w}`).join('|');
+  const amtPattern = new RegExp(
+    `(\\d+(?:[.,]\\d+)?\\s*(?:الف|الاف|مليون|دينار|د\\.ع|k)?(?:\\s*ونص)?|(?:ب)?(?:${amountWords})\\s*(?:الف|الاف)(?:\\s*ونص)?|(?:ب)?(?:ميه|مائه|ميتين|مئتين|ثلاثميه|اربعميه|خمسميه|ستميه|سبعميه|ثمنميه|تسعميه|الفين|الف)(?:\\s*ونص)?)`,
+    'gi'
+  );
+  const results = [];
+  for (const chunk of coarse) {
+    const normChunk = normalizeArabic(chunk);
+    const matches = [...normChunk.matchAll(amtPattern)];
+    if (matches.length <= 1) {
+      results.push(chunk);
+      continue;
+    }
+    let cursor = 0;
+    for (const m of matches) {
+      const end = m.index + m[0].length;
+      const part = normChunk.slice(cursor, end).replace(/^\s*و\s+/, '').trim();
+      if (part) results.push(part);
+      cursor = end;
+    }
+    const tail = normChunk.slice(cursor).trim();
+    if (tail && results.length) {
+      results[results.length - 1] = `${results[results.length - 1]} ${tail}`.trim();
+    }
+  }
+  return results.filter(Boolean);
+}
+
+let wantListening = false;
+let finalVoiceTranscript = '';
+
+function setVoiceUiState(active) {
+  const btn = document.getElementById('micBtn');
+  const orbBtn = document.getElementById('bnavMicBtn');
+  const statusEl = document.getElementById('voiceStatus');
+  const micLabel = document.getElementById('micLabel');
+  if (btn) btn.classList.toggle('listening', active);
+  if (orbBtn) orbBtn.classList.toggle('listening', active);
+  if (micLabel) micLabel.textContent = active ? 'إيقاف وحفظ' : 'تكلّم';
+  if (statusEl) statusEl.classList.toggle('hidden', !active);
+}
+
+// --- VOICE RECOGNITION (ar-IQ, TAP-TO-START / TAP-TO-STOP) ---
 window.toggleVoiceInput = function () {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) {
     showToast('متصفحك لا يدعم الميكروفون — اكتب النص مباشرة بالمربع');
     return;
   }
-  if (isListening && recognition) {
-    recognition.stop();
+
+  // Second tap: stop recording and process everything captured
+  if (wantListening || isListening) {
+    wantListening = false;
+    isListening = false;
+    setVoiceUiState(false);
+    try { if (recognition) recognition.stop(); } catch {}
+    const captured = (document.getElementById('smartTextInput')?.value || finalVoiceTranscript || '').trim();
+    if (captured) {
+      window.handleVoiceCommand(captured, true);
+    } else {
+      showToast('لم يتم التقاط كلام — حاول مرة أخرى');
+    }
     return;
   }
-  recognition = new SR();
-  recognition.lang = 'ar-IQ';
-  recognition.interimResults = false;
-  recognition.maxAlternatives = 1;
 
-  const btn = document.getElementById('micBtn');
-  const orbBtn = document.getElementById('bnavMicBtn');
-  const statusEl = document.getElementById('voiceStatus');
+  // First tap: start continuous listening until user taps again
+  wantListening = true;
   isListening = true;
-  if (btn) btn.classList.add('listening');
-  if (orbBtn) orbBtn.classList.add('listening');
-  const micLabel = document.getElementById('micLabel');
-  if (micLabel) micLabel.textContent = 'استماع...';
-  if (statusEl) statusEl.classList.remove('hidden');
+  finalVoiceTranscript = '';
+  const inputEl = document.getElementById('smartTextInput');
+  if (inputEl) inputEl.value = '';
+  setVoiceUiState(true);
 
-  recognition.onresult = (event) => {
-    const transcript = event.results?.[0]?.[0]?.transcript || '';
-    if (transcript) {
-      window.handleVoiceCommand(transcript, true);
+  const startSession = () => {
+    if (!wantListening) return;
+    recognition = new SR();
+    recognition.lang = 'ar-IQ';
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
+
+    recognition.onresult = (event) => {
+      let interim = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const piece = event.results[i][0]?.transcript || '';
+        if (event.results[i].isFinal) {
+          finalVoiceTranscript = `${finalVoiceTranscript} ${piece}`.trim();
+        } else {
+          interim = `${interim} ${piece}`.trim();
+        }
+      }
+      if (inputEl) {
+        inputEl.value = `${finalVoiceTranscript} ${interim}`.trim();
+      }
+    };
+
+    recognition.onerror = (e) => {
+      if (e?.error === 'not-allowed' || e?.error === 'service-not-allowed') {
+        wantListening = false;
+        isListening = false;
+        setVoiceUiState(false);
+        showToast('يرجى السماح بإذن الميكروفون من المتصفح');
+      } else if (e?.error !== 'no-speech' && e?.error !== 'aborted') {
+        showToast('تعذر التقاط الصوت — تأكد من إذن الميكروفون');
+      }
+    };
+
+    recognition.onend = () => {
+      if (wantListening) {
+        // Keep recording seamlessly until user taps the mic button again
+        try { startSession(); } catch {
+          wantListening = false;
+          isListening = false;
+          setVoiceUiState(false);
+        }
+      } else {
+        isListening = false;
+        setVoiceUiState(false);
+      }
+    };
+
+    try {
+      recognition.start();
+    } catch {
+      wantListening = false;
+      isListening = false;
+      setVoiceUiState(false);
+      showToast('تعذر تشغيل الميكروفون');
     }
   };
-  recognition.onerror = () => showToast('تعذر التقاط الصوت — تأكد من إذن الميكروفون');
-  recognition.onend = () => {
-    isListening = false;
-    if (btn) btn.classList.remove('listening');
-    if (orbBtn) orbBtn.classList.remove('listening');
-    if (micLabel) micLabel.textContent = 'تكلّم';
-    if (statusEl) statusEl.classList.add('hidden');
-  };
-  recognition.start();
+
+  startSession();
 };
 
-// --- INSTANT 1-STEP SAVE & REVIEW/EDIT ---
+// --- INSTANT 1-STEP SAVE (SUPPORTS MULTIPLE ITEMS IN ONE SENTENCE) ---
 window.instantSmartSave = function (fromVoice = false) {
   const inputEl = document.getElementById('smartTextInput');
   const raw = inputEl.value.trim();
@@ -404,38 +501,52 @@ window.instantSmartSave = function (fromVoice = false) {
     showToast('اكتب أو قل المعاملة أولاً');
     return;
   }
-  const parsed = parseSmartSentence(raw);
-  if (!parsed.amount || parsed.amount <= 0) {
+
+  const segments = splitMultiTransactions(raw);
+  const parsedItems = segments.map((seg) => parseSmartSentence(seg)).filter((p) => p.amount > 0);
+
+  if (parsedItems.length === 0) {
     window.parseAndReview();
     const msg = 'أدخل المبلغ لإتمام الحفظ';
     showToast(msg);
     if (fromVoice) speakArabic(msg);
     return;
   }
+
   const fund = getActiveFund();
-  appState.transactions.unshift({
-    id: 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
-    fundId: fund.id,
-    type: parsed.type,
-    amount: parsed.amount,
-    paidAmount: 0,
-    desc: parsed.desc,
-    category: parsed.category,
-    person: parsed.person || '',
-    tags: [],
-    note: '',
-    addedBy: fund.member || 'أنا',
-    createdAt: new Date().toISOString()
-  });
+  const nowIso = new Date().toISOString();
+  for (let i = parsedItems.length - 1; i >= 0; i--) {
+    const p = parsedItems[i];
+    appState.transactions.unshift({
+      id: 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+      fundId: fund.id,
+      type: p.type,
+      amount: p.amount,
+      paidAmount: 0,
+      desc: p.desc,
+      category: p.category,
+      person: p.person || '',
+      tags: [],
+      note: '',
+      addedBy: fund.member || 'أنا',
+      createdAt: nowIso
+    });
+  }
+
   saveState();
   inputEl.value = '';
   window.closeReviewBox();
   window.renderAll();
-  const typeAr = { income: 'دخل', expense: 'مصروف', lent: 'قرض', borrowed: 'دين' }[parsed.type] || 'معاملة';
-  const toastMsg = `✓ تم تسجيل ${typeAr}: ${parsed.desc} (${formatIQD(parsed.amount)})`;
-  showToast(toastMsg);
-  if (fromVoice) {
-    speakArabic(`تم تسجيل ${typeAr} ${parsed.desc} بمبلغ ${formatIQD(parsed.amount)}`);
+
+  if (parsedItems.length === 1) {
+    const p = parsedItems[0];
+    const typeAr = { income: 'دخل', expense: 'مصروف', lent: 'قرض', borrowed: 'دين' }[p.type] || 'معاملة';
+    showToast(`✓ تم تسجيل ${typeAr}: ${p.desc} (${formatIQD(p.amount)})`);
+    if (fromVoice) speakArabic(`تم تسجيل ${typeAr} ${p.desc} بمبلغ ${formatIQD(p.amount)}`);
+  } else {
+    const total = parsedItems.reduce((s, p) => s + p.amount, 0);
+    showToast(`✓ تم تسجيل ${parsedItems.length} معاملات (المجموع: ${formatIQD(total)})`);
+    if (fromVoice) speakArabic(`تم تسجيل ${parsedItems.length} معاملات بمجموع ${formatIQD(total)}`);
   }
 };
 

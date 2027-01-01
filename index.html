@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=3" />
+  <link rel="stylesheet" href="./styles.css?v=4" />
 </head>
 <body>
   <div class="container">
@@ -31,7 +31,7 @@
         <select id="activeFundSelect" class="glass-select" onchange="switchFund(this.value)" aria-label="اختر الصندوق"></select>
         <button class="icon-btn" onclick="openModal('newFundModal')" title="إضافة صندوق جديد">+ صندوق</button>
         <button class="icon-btn" onclick="openTransferModal()" title="تحويل بين الصناديق">⇄ تحويل</button>
-        <button class="icon-btn" onclick="shareActiveFund()" title="مشاركة القائمة">🔗 مشاركة</button>
+        <button class="icon-btn" onclick="shareActiveFund()" title="مشاركة الرابط">🔗 رابط</button>
         <button class="icon-btn" id="themeToggleBtn" onclick="toggleTheme()">☀️ فاتح</button>
       </div>
     </header>
@@ -44,6 +44,7 @@
           <div class="balance-amount" id="balanceDisplay">0 د.ع</div>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="glass-pill" onclick="openShareStatementImage()" title="توليد صورة بكل المصاريف">📸 صورة المصاريف</button>
           <button class="glass-pill" onclick="copyWhatsAppSummary()" title="نسخ ملخص جاهز للواتساب">💬 ملخص واتساب</button>
           <button class="glass-pill" onclick="openBalanceMatch()">⚖️ مطابقة الرصيد</button>
         </div>
@@ -274,7 +275,23 @@
     </div>
   </div>
 
+  <!-- Share Statement Image Modal -->
+  <div class="modal hidden" id="shareImageModal" onclick="if(event.target===this) closeModal('shareImageModal')">
+    <div class="modal-box" style="max-width:520px; text-align:center;">
+      <div class="modal-head">
+        <h3>📸 كشف المصاريف جاهز للمشاركة</h3>
+        <button class="icon-btn" onclick="closeModal('shareImageModal')">✕</button>
+      </div>
+      <img id="statementPreviewImg" src="" alt="كشف المصاريف" style="width:100%; max-height:60vh; object-fit:contain; border-radius:12px; border:1px solid var(--border-hover); margin-bottom:12px;" />
+      <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+        <a id="statementDownloadLink" href="#" download="atlas-statement.png" class="primary-btn" style="text-decoration:none; flex:1;">⬇️ حفظ الصورة (PNG)</a>
+        <button class="icon-btn" style="flex:1; justify-content:center;" onclick="shareGeneratedStatement()">📤 مشاركة مباشرة</button>
+      </div>
+    </div>
+  </div>
+
+  <canvas id="statementCanvas" style="display:none;"></canvas>
   <div class="toast" id="toast">تم الحفظ ✓</div>
-  <script src="./app.js?v=3"></script>
+  <script src="./app.js?v=4"></script>
 </body>
 </html>

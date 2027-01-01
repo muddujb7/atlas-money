@@ -936,6 +936,140 @@ try {
   }
 } catch {}
 
+// --- SHARE STATEMENT AS PNG IMAGE ---
+let lastStatementDataUrl = '';
+
+window.openShareStatementImage = async function () {
+  const fund = getActiveFund();
+  const sum = computeFundSummary(fund.id);
+  if (!sum.list.length) {
+    showToast('أضف معاملة واحدة على الأقل لتوليد الصورة');
+    return;
+  }
+  if (document.fonts && document.fonts.ready) {
+    try { await document.fonts.ready; } catch {}
+  }
+
+  const items = sum.list.slice(0, 25);
+  const W = 1080;
+  const headerH = 330;
+  const rowH = 88;
+  const footerH = 100;
+  const H = Math.max(760, headerH + items.length * rowH + footerH);
+
+  const canvas = document.getElementById('statementCanvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  // Background
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, '#070b14');
+  bg.addColorStop(1, '#0f172a');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Outer border
+  ctx.strokeStyle = 'rgba(16, 185, 129, 0.45)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(24, 24, W - 48, H - 48);
+
+  // Header
+  ctx.direction = 'rtl';
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#10b981';
+  ctx.font = "800 38px 'Cairo', sans-serif";
+  ctx.fillText(`أطلس المالي · ${fund.name}`, W - 64, 92);
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = "600 24px 'Cairo', sans-serif";
+  ctx.fillText(new Date().toLocaleDateString('ar-IQ', { year: 'numeric', month: 'short', day: 'numeric' }), 64, 92);
+
+  // Summary card
+  ctx.fillStyle = 'rgba(24, 35, 58, 0.9)';
+  ctx.fillRect(56, 126, W - 112, 165);
+  ctx.strokeStyle = 'rgba(16, 185, 129, 0.35)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(56, 126, W - 112, 165);
+
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = "700 24px 'Cairo', sans-serif";
+  ctx.fillText('الرصيد الحالي', W - 88, 170);
+
+  ctx.fillStyle = '#10b981';
+  ctx.font = "900 46px 'Cairo', sans-serif";
+  ctx.fillText(formatIQD(sum.balance), W - 88, 224);
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = "700 24px 'Cairo', sans-serif";
+  ctx.fillText(`الدخل: ${formatIQD(sum.income)}`, 88, 180);
+  ctx.fillStyle = '#fb7185';
+  ctx.fillText(`المصاريف: ${formatIQD(sum.expense)}`, 88, 224);
+  if (sum.lent > 0 || sum.borrowed > 0) {
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillText(`لك: ${formatIQD(sum.lent)} | عليك: ${formatIQD(sum.borrowed)}`, 88, 266);
+  }
+
+  // Rows
+  let y = headerH;
+  items.forEach((t, idx) => {
+    ctx.fillStyle = idx % 2 === 0 ? 'rgba(255,255,255,0.035)' : 'rgba(255,255,255,0.015)';
+    ctx.fillRect(56, y, W - 112, rowH - 10);
+
+    const sign = t.type === 'income' ? '+' : (t.type === 'expense' ? '-' : '');
+    const color = t.type === 'income' ? '#10b981' : (t.type === 'expense' ? '#fb7185' : '#38bdf8');
+    const dt = new Date(t.createdAt).toLocaleDateString('ar-IQ', { month: 'short', day: 'numeric' });
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = "700 26px 'Cairo', sans-serif";
+    const title = t.person ? `${t.desc} (${t.person})` : t.desc;
+    ctx.fillText(title.slice(0, 36), W - 84, y + 32);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = "600 19px 'Cairo', sans-serif";
+    ctx.fillText(`${t.category} · ${dt}`, W - 84, y + 62);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = color;
+    ctx.font = "800 27px 'Cairo', sans-serif";
+    ctx.fillText(`${sign}${formatIQD(t.amount)}`, 84, y + 46);
+
+    y += rowH;
+  });
+
+  // Footer
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#64748b';
+  ctx.font = "600 22px 'Cairo', sans-serif";
+  const extra = sum.list.length > 25 ? ` · وعرض أحدث 25 من أصل ${sum.list.length} معاملة` : '';
+  ctx.fillText(`أطلس: تتبّع المصاريف والديون${extra}`, W / 2, H - 46);
+
+  lastStatementDataUrl = canvas.toDataURL('image/png');
+  document.getElementById('statementPreviewImg').src = lastStatementDataUrl;
+  document.getElementById('statementDownloadLink').href = lastStatementDataUrl;
+  document.getElementById('statementDownloadLink').download = `atlas-${fund.name}-${new Date().toISOString().slice(0, 10)}.png`;
+  window.openModal('shareImageModal');
+};
+
+window.shareGeneratedStatement = async function () {
+  if (!lastStatementDataUrl) return;
+  try {
+    const res = await fetch(lastStatementDataUrl);
+    const blob = await res.blob();
+    const file = new File([blob], 'atlas-statement.png', { type: 'image/png' });
+    if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ title: 'كشف المصاريف - أطلس المالي', files: [file] });
+      return;
+    }
+  } catch {}
+  document.getElementById('statementDownloadLink').click();
+  showToast('تم حفظ الصورة للمشاركة ✓');
+};
+
 populateCategorySelects();
 window.renderAll();
 

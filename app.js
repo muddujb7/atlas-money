@@ -558,6 +558,11 @@ try { ttsMuted = localStorage.getItem('mahfaztak_tts_muted') === '1'; } catch {}
 function updateTtsMuteBtn() {
   const btn = document.getElementById('ttsMuteBtn');
   if (!btn) return;
+  if (btn.classList.contains('menu-item-btn')) {
+    btn.style.opacity = '1';
+    btn.textContent = ttsMuted ? 'الرد الصوتي: مكتوم (اضغط للتفعيل)' : 'الرد الصوتي: مفعّل (اضغط للكتم)';
+    return;
+  }
   btn.style.opacity = ttsMuted ? '0.5' : '1';
   btn.innerHTML = ttsMuted
     ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>'

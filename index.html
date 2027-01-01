@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=43" />
+  <link rel="stylesheet" href="./styles.css?v=44" />
 </head>
 <body>
   <div class="container">
@@ -129,7 +129,7 @@
           </span>
           <span id="micLabel">تكلّم</span>
         </button>
-        <input id="smartTextInput" type="text" dir="auto" placeholder="قل: الدخل 80 الف · شاورما 4,000 · شكد رصيدي؟ · افتح الإحصائيات" onkeydown="if(event.key==='Enter') handleVoiceCommand(this.value, false)" />
+        <input id="smartTextInput" type="text" dir="auto" placeholder="قل: الدخل 80 الف · شاورما 4,000 · شكد رصيدي؟ · افتح الإحصائيات" oninput="updatePriceMemoryHint(this.value)" onkeydown="if(event.key==='Enter') handleVoiceCommand(this.value, false)" />
         <button class="primary-btn" onclick="handleVoiceCommand(document.getElementById('smartTextInput').value, false)">+ تسجيل</button>
         <button class="icon-btn" onclick="openManualEntry()">يدوي</button>
         <button class="icon-btn" id="ttsMuteBtn" onclick="toggleTtsMute()" title="تفعيل / كتم الرد الصوتي" aria-label="كتم الرد الصوتي">
@@ -140,6 +140,7 @@
         <span class="voice-wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></span>
         <span>جاري الاستماع... يحفظ تلقائياً عند السكوت أو بالضغط</span>
       </div>
+      <div class="price-memory-hint hidden" id="priceMemoryHint"></div>
 
       <!-- Quick Recurring Templates -->
       <div class="quick-pins-row" id="quickPinsRow"></div>
@@ -462,6 +463,16 @@
         <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openBillsModal();">الفواتير والاشتراكات الثابتة</button>
         <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openBudgetModal();">تحديد سقف الميزانية الشهرية</button>
         <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openBalanceMatch();">مطابقة الرصيد مع جيبك</button>
+        <div style="margin-top:6px; padding-top:10px; border-top:1px solid var(--border);">
+          <div class="label-muted" style="margin-bottom:4px;">لون ومظهر التطبيق:</div>
+          <div class="theme-swatch-row">
+            <button class="theme-swatch-btn" onclick="setAppTheme('dark')"><span class="theme-swatch-dot" style="background:#09090b;"></span>كربوني</button>
+            <button class="theme-swatch-btn" onclick="setAppTheme('light')"><span class="theme-swatch-dot" style="background:#f4f4f5;"></span>أبيض</button>
+            <button class="theme-swatch-btn" onclick="setAppTheme('midnight')"><span class="theme-swatch-dot" style="background:#38bdf8;"></span>أزرق ليلي</button>
+            <button class="theme-swatch-btn" onclick="setAppTheme('emerald')"><span class="theme-swatch-dot" style="background:#34d399;"></span>زمردي</button>
+            <button class="theme-swatch-btn" onclick="setAppTheme('rose')"><span class="theme-swatch-dot" style="background:#f472b6;"></span>وردي</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -620,7 +631,7 @@
 
   <canvas id="statementCanvas" style="display:none;"></canvas>
   <div class="toast" id="toast">تم الحفظ</div>
-  <script type="module" src="./firebase-cloud.js?v=43"></script>
-  <script src="./app.js?v=43"></script>
+  <script type="module" src="./firebase-cloud.js?v=44"></script>
+  <script src="./app.js?v=44"></script>
 </body>
 </html>

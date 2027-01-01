@@ -807,6 +807,21 @@ window.handleVoiceCommand = function (rawText, fromVoice = true) {
       return;
     }
 
+    // Savings Goals / القاصة planning Q&A
+    if (/(?:قاصه|هدف|اهداف|اوفر|توفير)/.test(norm)) {
+      const goals = (appState.goals || []).filter((g) => g.fundId === fund.id && (g.saved || 0) < g.target);
+      if (!goals.length) {
+        replyQuestion('ما عندك أهداف ادخار مفتوحة حالياً، تگدر تضيف هدف من الإحصائيات.');
+        return;
+      }
+      const matched = goals.find((g) => norm.includes(normalizeArabic(g.name).toLowerCase())) || goals[0];
+      const rem = Math.max(0, matched.target - (matched.saved || 0));
+      const perDay = Math.ceil(rem / 30);
+      const perWeek = Math.ceil(rem / 4);
+      replyQuestion(`لهدف "${matched.name}" باقيلك ${formatIQD(rem)}، إذا توفر باليوم ${formatIQD(perDay)} (أو بالأسبوع ${formatIQD(perWeek)}) تكمله بشهر.`);
+      return;
+    }
+
     // Balance
     if (/(?:شكد|كم|ما\s*هو|اعرض|كلي|قولي|عندي)?\s*(?:رصيدي|الرصيد|باقيلي|المتبقي|فلوسي)/.test(norm)) {
       let msg = `رصيدك الحالي بصندوق ${fund.name} هو ${formatIQD(sum.balance)}.`;
@@ -1448,17 +1463,84 @@ window.removeQuickPin = function (id, evt) {
 function renderQuickPins() {
   const row = document.getElementById('quickPinsRow');
   if (!row) return;
-  if (!appState.quickPins.length) {
-    row.innerHTML = '';
-    return;
-  }
-  row.innerHTML = appState.quickPins.map((q) => `
+  const fund = getActiveFund();
+  const pinnedHtml = appState.quickPins.map((q) => `
     <button class="quick-pin-btn" onclick="triggerQuickPin('${escapeHtml(q.id)}')" title="تسجيل بضغطة واحدة">
       <span>${escapeHtml(q.desc)} (${formatIQD(q.amount)})</span>
       <span class="unpin-x" onclick="removeQuickPin('${escapeHtml(q.id)}', event)" title="إزالة">×</span>
     </button>
   `).join('');
+
+  // Auto-detect top 3 most-frequent expenses in this fund (excluding already pinned)
+  const pinnedNames = new Set(appState.quickPins.map((q) => normalizeArabic(q.desc).toLowerCase()));
+  const freq = {};
+  for (const t of appState.transactions) {
+    if (t.fundId !== fund.id || t.type !== 'expense' || !t.desc) continue;
+    const key = normalizeArabic(t.desc).toLowerCase().trim();
+    if (!key || pinnedNames.has(key)) continue;
+    if (!freq[key]) freq[key] = { count: 0, desc: t.desc, amount: t.amount, category: t.category };
+    freq[key].count += 1;
+  }
+  const autoTop = Object.values(freq)
+    .filter((x) => x.count >= 2)
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 3);
+
+  const autoHtml = autoTop.map((a) => `
+    <button class="quick-pin-btn" style="border-style:dashed;" onclick="triggerAutoQuick('${escapeHtml(a.desc)}', ${Number(a.amount)}, '${escapeHtml(a.category)}')" title="اختصار ذكي متكرر">
+      <span>+ ${escapeHtml(a.desc)} (${formatIQD(a.amount)})</span>
+    </button>
+  `).join('');
+
+  row.innerHTML = pinnedHtml + autoHtml;
 }
+
+window.triggerAutoQuick = function (desc, amount, category) {
+  const fund = getActiveFund();
+  appState.transactions.unshift({
+    id: 'tx_auto_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+    fundId: fund.id,
+    type: 'expense',
+    amount: Number(amount) || 0,
+    paidAmount: 0,
+    desc,
+    category: category || suggestCategory(desc, 'expense'),
+    person: '',
+    tags: [],
+    note: '',
+    addedBy: fund.member || 'أنا',
+    createdAt: new Date().toISOString()
+  });
+  saveState();
+  renderAll();
+  triggerHaptic(12);
+  showToast(`تم تسجيل "${desc}" (${formatIQD(amount)})`);
+};
+
+window.updatePriceMemoryHint = function (rawText) {
+  const box = document.getElementById('priceMemoryHint');
+  if (!box) return;
+  const q = normalizeArabic(String(rawText || '')).toLowerCase().trim();
+  if (q.length < 2) {
+    box.classList.add('hidden');
+    return;
+  }
+  const cleanQ = q.replace(/\d+/g, '').replace(/\s+/g, ' ').trim();
+  if (cleanQ.length < 2) {
+    box.classList.add('hidden');
+    return;
+  }
+  const fund = getActiveFund();
+  const prev = appState.transactions.find(
+    (t) => t.fundId === fund.id && t.type === 'expense' && normalizeArabic(t.desc).toLowerCase().includes(cleanQ)
+  );
+  if (prev) {
+    box.textContent = `ذاكرة الأسعار: آخر مرة سجلت "${prev.desc}" بـ ${formatIQD(prev.amount)}`;
+    box.classList.remove('hidden');
+  } else {
+    box.classList.add('hidden');
+  }
+};
 
 // --- BUDGET, TRANSFERS & WHATSAPP SUMMARY ---
 window.openBudgetModal = function () {
@@ -2500,13 +2582,25 @@ function checkDueBills() {
   const txt = document.getElementById('dueBillsText');
   if (!banner || !txt) return;
   const due = getDueBillsForActiveFund();
-  if (!due.length) {
-    banner.classList.add('hidden');
+  if (due.length) {
+    const b = due[0];
+    txt.textContent = `فاتورة مستحقة: ${b.name} (${formatIQD(b.amount)})`;
+    banner.classList.remove('hidden');
     return;
   }
-  const b = due[0];
-  txt.textContent = `فاتورة مستحقة: ${b.name} (${formatIQD(b.amount)})`;
-  banner.classList.remove('hidden');
+  const fund = getActiveFund();
+  const todayDay = new Date().getDate();
+  const mKey = getCurrentMonthKey();
+  const upcoming = (appState.bills || []).find(
+    (b) => b.fundId === fund.id && b.lastPaidMonthKey !== mKey && b.day > todayDay && (b.day - todayDay) <= 3
+  );
+  if (upcoming) {
+    const diff = upcoming.day - todayDay;
+    txt.textContent = `تذكير قريب (بعد ${diff === 1 ? 'يوم' : diff + ' أيام'}): ${upcoming.name} (${formatIQD(upcoming.amount)})`;
+    banner.classList.remove('hidden');
+    return;
+  }
+  banner.classList.add('hidden');
 }
 
 window.payNextDueBill = function () {
@@ -2717,16 +2811,34 @@ window.setTab = function (tab, btn) {
 window.openModal = function (id) { document.getElementById(id).classList.remove('hidden'); };
 window.closeModal = function (id) { document.getElementById(id).classList.add('hidden'); };
 
-window.toggleTheme = function () {
-  document.body.classList.toggle('light');
-  const isLight = document.body.classList.contains('light');
+const THEME_CLASSES = ['light', 'theme-midnight', 'theme-emerald', 'theme-rose'];
+
+window.setAppTheme = function (themeName) {
+  THEME_CLASSES.forEach((cls) => document.body.classList.remove(cls));
+  if (themeName === 'light') document.body.classList.add('light');
+  else if (themeName === 'midnight') document.body.classList.add('theme-midnight');
+  else if (themeName === 'emerald') document.body.classList.add('theme-emerald');
+  else if (themeName === 'rose') document.body.classList.add('theme-rose');
+  try { localStorage.setItem('mahfaztak_theme', themeName || 'dark'); } catch {}
+  const isLight = themeName === 'light';
   const btn = document.getElementById('themeToggleBtn');
   if (btn) {
     btn.innerHTML = isLight
       ? '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>'
       : '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path></svg>';
   }
+  triggerHaptic(8);
 };
+
+window.toggleTheme = function () {
+  const isLight = document.body.classList.contains('light');
+  window.setAppTheme(isLight ? 'dark' : 'light');
+};
+
+try {
+  const savedTheme = localStorage.getItem('mahfaztak_theme');
+  if (savedTheme && savedTheme !== 'dark') window.setAppTheme(savedTheme);
+} catch {}
 
 // --- BACKUP & EXPORT ---
 window.exportJsonBackup = function () {

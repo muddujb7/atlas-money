@@ -194,7 +194,7 @@ function parseSmartSentence(rawText) {
   let type = 'expense';
   if (/اقترضت|تداينت|استلفت|دين\s+من/.test(norm)) type = 'borrowed';
   else if (/قرضت|داينت|سلفت|ادينت\s+ل/.test(norm)) type = 'lent';
-  else if (/راتب|استلمت|اجاني|دخل|مكافاه|ارباح|حواله|قبضت|salary|income/.test(norm)) type = 'income';
+  else if (/راتب|استلمت|اجاني|دخل|الدخل|الوارد|وارد|مكافاه|ارباح|حواله|قبضت|كسبت|بعت|salary|income/.test(norm)) type = 'income';
 
   const amount = extractAmountFromText(raw);
 
@@ -209,14 +209,149 @@ function parseSmartSentence(rawText) {
   const amountWords = Object.keys(WORD_NUMS).map((w) => `ب?${w}`).join('|');
   let desc = normalizeArabic(raw)
     .replace(/\d+(?:[.,]\d+)?\s*(?:الف|الاف|مليون|دينار|د\.ع|k)?/gi, '')
-    .replace(new RegExp(`(?:^|\\s)(?:${amountWords}|الاف|الف|الفين|ونص|ربع|نص|مليون|دينار|ب|اشتريت|صرفت|دفعت|اخذت)(?=\\s|$)`, 'gi'), ' ')
+    .replace(new RegExp(`(?:^|\\s)(?:${amountWords}|الاف|الف|الفين|ونص|ربع|نص|مليون|دينار|ب|اشتريت|صرفت|دفعت|اخذت|الدخل|الوارد)(?=\\s|$)`, 'gi'), ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  if (!desc) desc = type === 'income' ? 'دخل جديد' : (type === 'expense' ? 'مصروف' : (person ? `دين (${person})` : 'دين'));
+  if (!desc) desc = type === 'income' ? 'دخل' : (type === 'expense' ? 'مصروف' : (person ? `دين (${person})` : 'دين'));
 
   const category = suggestCategory(desc, type);
   return { type, amount, desc, category, person };
 }
+
+// --- VOICE FEEDBACK (TTS) & FULL VOICE CONTROL ---
+function speakArabic(text) {
+  try {
+    if (typeof window === 'undefined' || !window.speechSynthesis) return;
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = 'ar-IQ';
+    utter.rate = 1.05;
+    window.speechSynthesis.speak(utter);
+  } catch {}
+}
+
+window.handleVoiceCommand = function (rawText, fromVoice = true) {
+  const raw = String(rawText ?? '').trim();
+  if (!raw) {
+    showToast('اكتب أو قل المعاملة أو الأمر أولاً');
+    return;
+  }
+  const norm = normalizeArabic(raw).toLowerCase().trim();
+  const inputEl = document.getElementById('smartTextInput');
+  if (inputEl) inputEl.value = raw;
+
+  const respond = (msg) => {
+    showToast(msg);
+    if (fromVoice) speakArabic(msg.replace(/[✓🔗📸⚙️📊📋🤝💼☀️🌙]/g, '').trim());
+    if (inputEl) inputEl.value = '';
+  };
+
+  // 1. Navigation commands
+  if (/^(?:افتح|روح|اعرض|عرض|انتقل\s+ل?|وديني)\s*(?:ال)?(?:معاملات|سجل|قائمه)/.test(norm) || /^(?:المعاملات|السجل)$/.test(norm)) {
+    window.setTabByName('tx');
+    respond('تم فتح المعاملات');
+    return;
+  }
+  if (/^(?:افتح|روح|اعرض|عرض|انتقل\s+ل?|وديني)\s*(?:ال)?(?:ديون|تسويات)/.test(norm) || /^الديون$/.test(norm)) {
+    window.setTabByName('debts');
+    respond('تم فتح الديون');
+    return;
+  }
+  if (/^(?:افتح|روح|اعرض|عرض|انتقل\s+ل?|وديني)\s*(?:ال)?(?:احصائيات|تقارير|مخططات)/.test(norm) || /^(?:الاحصائيات|التقارير)$/.test(norm)) {
+    window.setTabByName('stats');
+    respond('تم فتح الإحصائيات');
+    return;
+  }
+  if (/^(?:افتح|روح|اعرض|عرض|انتقل\s+ل?|وديني)\s*(?:ال)?(?:صناديق|محافظ|نسخ)/.test(norm) || /^(?:الصناديق|المحافظ)$/.test(norm)) {
+    window.setTabByName('funds');
+    respond('تم فتح الصناديق');
+    return;
+  }
+
+  // 2. Voice Queries (Q&A)
+  if (/(?:شكد|كم|ما\s*هو|اعرض|كلي|قولي)?\s*(?:رصيدي|الرصيد|باقيلي|المتبقي)/.test(norm) && !/\d/.test(norm)) {
+    const fund = getActiveFund();
+    const sum = computeFundSummary(fund.id);
+    respond(`رصيدك في ${fund.name} هو ${formatIQD(sum.balance)}`);
+    return;
+  }
+  if (/(?:شكد|كم|ما\s*هو)?\s*(?:صرفت|مصروفي|المصاريف|صرفياتي)/.test(norm) && !/\d/.test(norm)) {
+    const fund = getActiveFund();
+    const sum = computeFundSummary(fund.id);
+    if (/اليوم/.test(norm)) {
+      const todayStr = new Date().toDateString();
+      const todayExp = sum.list
+        .filter((t) => t.type === 'expense' && new Date(t.createdAt).toDateString() === todayStr)
+        .reduce((s, t) => s + t.amount, 0);
+      respond(`صرفت اليوم ${formatIQD(todayExp)}`);
+    } else {
+      respond(`مجموع مصاريفك ${formatIQD(sum.expense)}`);
+    }
+    return;
+  }
+  if (/(?:شكد|كم)?\s*(?:دخلي|وارداتي)/.test(norm) && !/\d/.test(norm)) {
+    const fund = getActiveFund();
+    const sum = computeFundSummary(fund.id);
+    respond(`مجموع دخلك ${formatIQD(sum.income)}`);
+    return;
+  }
+  if (/(?:شكد|كم)?\s*(?:مسموحلي|مسموح|اصرف اليوم|الميزانيه اليوميه)/.test(norm) && !/\d/.test(norm)) {
+    const el = document.getElementById('dailyAllowanceText');
+    const txt = el && !el.classList.contains('hidden') && el.textContent.trim()
+      ? el.textContent.trim()
+      : 'حدد موعد الراتب وسقف الميزانية لحساب المسموح يومياً';
+    respond(txt);
+    return;
+  }
+
+  // 3. Action commands
+  if (/^(?:امسح|احذف|شيل|تراجع\s+عن)\s*(?:اخر\s*(?:معامله|قيد|شي|عمليه))?$/.test(norm) || /^تراجع$/.test(norm)) {
+    const fund = getActiveFund();
+    const idx = appState.transactions.findIndex((t) => t.fundId === fund.id);
+    if (idx === -1) {
+      respond('لا توجد معاملات لحذفها');
+      return;
+    }
+    const removed = appState.transactions.splice(idx, 1)[0];
+    saveState();
+    window.renderAll();
+    respond(`تم حذف آخر معاملة: ${removed.desc}`);
+    return;
+  }
+  if (/(?:افتح|سوي|شارك|صور|توليد)\s*(?:ال)?(?:كشف|صوره|مشاركه)/.test(norm)) {
+    window.openShareStatementImage();
+    respond('تم تجهيز صورة كشف المصاريف');
+    return;
+  }
+  if (/(?:افتح|ضبط|غير|تعديل)\s*(?:موعد\s*)?(?:الراتب|الدوره)/.test(norm) && !/\d/.test(norm)) {
+    window.openPaydayModal();
+    respond('تم فتح إعدادات موعد الراتب');
+    return;
+  }
+  if (/(?:افتح|ضبط|غير)\s*(?:سقف\s*)?(?:الميزانيه|السقف)/.test(norm) && !/\d/.test(norm)) {
+    window.openBudgetModal();
+    respond('تم فتح سقف الميزانية');
+    return;
+  }
+  if (/(?:الوضع\s*الليلي|الوضع\s*النهاري|غير\s*المظهر|بدل\s*الثيم)/.test(norm)) {
+    window.toggleTheme();
+    respond('تم تبديل المظهر');
+    return;
+  }
+  const fundSwitch = norm.match(/(?:حول|انتقل|افتح\s*صندوق|غير\s*الصندوق)\s+(?:الى\s+|ل)?(.+)/);
+  if (fundSwitch) {
+    const targetName = fundSwitch[1].trim();
+    const match = appState.funds.find((f) => normalizeArabic(f.name).toLowerCase().includes(targetName));
+    if (match) {
+      window.switchFund(match.id);
+      respond(`تم التحويل إلى صندوق ${match.name}`);
+      return;
+    }
+  }
+
+  // 4. Default: instant 1-step transaction save
+  window.instantSmartSave(fromVoice);
+};
 
 // --- VOICE RECOGNITION (ar-IQ) ---
 window.toggleVoiceInput = function () {
@@ -235,31 +370,34 @@ window.toggleVoiceInput = function () {
   recognition.maxAlternatives = 1;
 
   const btn = document.getElementById('micBtn');
+  const orbBtn = document.getElementById('bnavMicBtn');
   const statusEl = document.getElementById('voiceStatus');
   isListening = true;
-  btn.classList.add('listening');
-  document.getElementById('micLabel').textContent = 'استماع...';
-  statusEl.classList.remove('hidden');
+  if (btn) btn.classList.add('listening');
+  if (orbBtn) orbBtn.classList.add('listening');
+  const micLabel = document.getElementById('micLabel');
+  if (micLabel) micLabel.textContent = 'استماع...';
+  if (statusEl) statusEl.classList.remove('hidden');
 
   recognition.onresult = (event) => {
     const transcript = event.results?.[0]?.[0]?.transcript || '';
     if (transcript) {
-      document.getElementById('smartTextInput').value = transcript;
-      window.instantSmartSave();
+      window.handleVoiceCommand(transcript, true);
     }
   };
   recognition.onerror = () => showToast('تعذر التقاط الصوت — تأكد من إذن الميكروفون');
   recognition.onend = () => {
     isListening = false;
-    btn.classList.remove('listening');
-    document.getElementById('micLabel').textContent = 'تكلّم';
-    statusEl.classList.add('hidden');
+    if (btn) btn.classList.remove('listening');
+    if (orbBtn) orbBtn.classList.remove('listening');
+    if (micLabel) micLabel.textContent = 'تكلّم';
+    if (statusEl) statusEl.classList.add('hidden');
   };
   recognition.start();
 };
 
 // --- INSTANT 1-STEP SAVE & REVIEW/EDIT ---
-window.instantSmartSave = function () {
+window.instantSmartSave = function (fromVoice = false) {
   const inputEl = document.getElementById('smartTextInput');
   const raw = inputEl.value.trim();
   if (!raw) {
@@ -268,9 +406,10 @@ window.instantSmartSave = function () {
   }
   const parsed = parseSmartSentence(raw);
   if (!parsed.amount || parsed.amount <= 0) {
-    // Only open manual box if no amount was detected at all
     window.parseAndReview();
-    showToast('أدخل المبلغ لإتمام الحفظ');
+    const msg = 'أدخل المبلغ لإتمام الحفظ';
+    showToast(msg);
+    if (fromVoice) speakArabic(msg);
     return;
   }
   const fund = getActiveFund();
@@ -292,7 +431,12 @@ window.instantSmartSave = function () {
   inputEl.value = '';
   window.closeReviewBox();
   window.renderAll();
-  showToast(`✓ تم تسجيل: ${parsed.desc} (${formatIQD(parsed.amount)})`);
+  const typeAr = { income: 'دخل', expense: 'مصروف', lent: 'قرض', borrowed: 'دين' }[parsed.type] || 'معاملة';
+  const toastMsg = `✓ تم تسجيل ${typeAr}: ${parsed.desc} (${formatIQD(parsed.amount)})`;
+  showToast(toastMsg);
+  if (fromVoice) {
+    speakArabic(`تم تسجيل ${typeAr} ${parsed.desc} بمبلغ ${formatIQD(parsed.amount)}`);
+  }
 };
 
 function populateCategorySelects() {
@@ -737,30 +881,51 @@ window.renderTransactions = function () {
     return;
   }
 
+  function getCategoryMeta(cat, type) {
+    if (type === 'income') return { icon: '💵', cls: 'income' };
+    if (type === 'lent' || type === 'borrowed') return { icon: '🤝', cls: 'debt' };
+    const map = {
+      'طعام ومشروبات': { icon: '🍽️', cls: 'food' },
+      'نقل ومواصلات': { icon: '🚕', cls: 'transport' },
+      'فواتير واشتراكات': { icon: '🧾', cls: 'bills' },
+      'صحة وعلاج': { icon: '💊', cls: 'health' },
+      'سفر وترفيه': { icon: '✈️', cls: 'fun' },
+      'تسوق وشخصي': { icon: '🛍️', cls: 'shopping' },
+      'دخل وراتب': { icon: '💵', cls: 'income' },
+      'ديون وتسويات': { icon: '🤝', cls: 'debt' }
+    };
+    return map[cat] || { icon: '📌', cls: 'other' };
+  }
+
   const typeLabel = { expense: 'مصروف', income: 'دخل', lent: 'أقرضت', borrowed: 'اقترضت' };
   box.innerHTML = filtered.map((t) => {
     const dt = new Date(t.createdAt).toLocaleDateString('ar-IQ', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     const sign = t.type === 'income' ? '+' : (t.type === 'expense' ? '-' : '');
     const tagsHtml = (t.tags || []).map((tg) => `<span class="tag-chip">${escapeHtml(tg)}</span>`).join('');
+    const meta = getCategoryMeta(t.category, t.type);
     return `
-      <article class="tx-card">
-        <div class="tx-info">
-          <h4>${escapeHtml(t.desc)} ${t.person ? `· <small style="color:var(--accent)">(${escapeHtml(t.person)})</small>` : ''}</h4>
-          <div class="tx-meta">
-            <span>${escapeHtml(typeLabel[t.type] || '')}</span>
-            <span>· ${escapeHtml(t.category)}</span>
-            <span>· ${escapeHtml(dt)}</span>
-            <span>· بواسطة ${escapeHtml(t.addedBy || 'أنا')}</span>
-            ${tagsHtml}
+      <article class="tx-card" onclick="if(!event.target.closest('button')) this.classList.toggle('expanded')">
+        <div class="tx-main-row">
+          <div class="tx-start">
+            <div class="tx-cat-icon ${meta.cls}" aria-hidden="true">${meta.icon}</div>
+            <div class="tx-info">
+              <h4>${escapeHtml(t.desc)} ${t.person ? `· <small style="color:var(--accent)">(${escapeHtml(t.person)})</small>` : ''}</h4>
+              <div class="tx-meta">
+                <span>${escapeHtml(typeLabel[t.type] || '')}</span>
+                <span>· ${escapeHtml(t.category)}</span>
+                <span>· ${escapeHtml(dt)}</span>
+                ${tagsHtml}
+              </div>
+              ${t.note ? `<div style="font-size:0.76rem; color:var(--muted); margin-top:3px;">📝 ${escapeHtml(t.note)}</div>` : ''}
+            </div>
           </div>
-          ${t.note ? `<div style="font-size:0.78rem; color:var(--muted); margin-top:4px;">📝 ${escapeHtml(t.note)}</div>` : ''}
+          <div class="tx-right">
+            <div class="tx-amount ${t.type}">${sign}${formatIQD(t.amount)}</div>
+          </div>
         </div>
-        <div class="tx-right">
-          <div class="tx-amount ${t.type}">${sign}${formatIQD(t.amount)}</div>
-          <div style="display:flex; gap:6px;">
-            <button class="icon-btn" style="padding:4px 9px; font-size:0.74rem;" onclick="editTx('${escapeHtml(t.id)}')">تعديل</button>
-            <button class="icon-btn" style="padding:4px 9px; font-size:0.74rem;" onclick="deleteTx('${escapeHtml(t.id)}')">حذف</button>
-          </div>
+        <div class="tx-actions">
+          <button class="icon-btn" style="padding:5px 12px; font-size:0.76rem;" onclick="editTx('${escapeHtml(t.id)}')">✏️ تعديل</button>
+          <button class="icon-btn" style="padding:5px 12px; font-size:0.76rem; color:var(--danger);" onclick="deleteTx('${escapeHtml(t.id)}')">🗑️ حذف</button>
         </div>
       </article>
     `;
@@ -988,6 +1153,7 @@ function renderBudgetBar(fund, list) {
   const label = document.getElementById('budgetLabel');
   const track = document.getElementById('budgetTrack');
   const fill = document.getElementById('budgetFill');
+  document.body.classList.remove('mood-warn', 'mood-over');
   if (!fund.budget || fund.budget <= 0) {
     label.textContent = 'سقف الميزانية الشهرية: غير محدد';
     track.classList.add('hidden');
@@ -1010,8 +1176,13 @@ function renderBudgetBar(fund, list) {
   track.classList.remove('hidden');
   fill.style.width = `${pct}%`;
   fill.classList.remove('warn', 'over');
-  if (monthExp >= fund.budget) fill.classList.add('over');
-  else if (pct >= 80) fill.classList.add('warn');
+  if (monthExp >= fund.budget) {
+    fill.classList.add('over');
+    document.body.classList.add('mood-over');
+  } else if (pct >= 80) {
+    fill.classList.add('warn');
+    document.body.classList.add('mood-warn');
+  }
 }
 
 window.renderAll = function () {

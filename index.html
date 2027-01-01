@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=11" />
+  <link rel="stylesheet" href="./styles.css?v=12" />
 </head>
 <body>
   <div class="container">
@@ -91,11 +91,14 @@
           <span id="micIcon">🎤</span>
           <span id="micLabel">تكلّم</span>
         </button>
-        <input id="smartTextInput" type="text" dir="auto" placeholder="قل أو اكتب: شاورما بأربعة آلاف · بنزين 20 الف..." onkeydown="if(event.key==='Enter') instantSmartSave()" />
-        <button class="primary-btn" onclick="instantSmartSave()">+ تسجيل</button>
+        <input id="smartTextInput" type="text" dir="auto" placeholder="قل: الدخل 80 الف · شاورما 4,000 · شكد رصيدي؟ · افتح الإحصائيات" onkeydown="if(event.key==='Enter') handleVoiceCommand(this.value, false)" />
+        <button class="primary-btn" onclick="handleVoiceCommand(document.getElementById('smartTextInput').value, false)">+ تسجيل</button>
         <button class="icon-btn" onclick="openManualEntry()">يدوي</button>
       </div>
-      <div class="voice-status hidden" id="voiceStatus">🎙️ جاري الاستماع... تكلّم الآن (مثلاً: شاورما بأربعة آلاف)</div>
+      <div class="voice-status hidden" id="voiceStatus">
+        <span class="voice-wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></span>
+        <span>جاري الاستماع... قل: "الدخل 80 الف"، "شكد رصيدي؟"، أو "افتح الإحصائيات"</span>
+      </div>
 
       <!-- Quick Recurring Templates -->
       <div class="quick-pins-row" id="quickPinsRow"></div>
@@ -385,13 +388,13 @@
   <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="تنقل سريع">
     <button class="bnav-btn active" data-tab="tx" onclick="setTabByName('tx')">📋<span>المعاملات</span></button>
     <button class="bnav-btn" data-tab="debts" onclick="setTabByName('debts')">🤝<span>الديون</span></button>
-    <button class="bnav-mic" onclick="window.scrollTo({top:0,behavior:'smooth'}); toggleVoiceInput();" title="تسجيل صوتي">🎤</button>
+    <button class="bnav-mic" id="bnavMicBtn" onclick="toggleVoiceInput();" title="التحكم الصوتي الكامل">🎤</button>
     <button class="bnav-btn" data-tab="stats" onclick="setTabByName('stats')">📊<span>الإحصائيات</span></button>
     <button class="bnav-btn" data-tab="funds" onclick="setTabByName('funds')">💼<span>الصناديق</span></button>
   </nav>
 
   <canvas id="statementCanvas" style="display:none;"></canvas>
   <div class="toast" id="toast">تم الحفظ ✓</div>
-  <script src="./app.js?v=11"></script>
+  <script src="./app.js?v=12"></script>
 </body>
 </html>

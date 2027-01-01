@@ -113,8 +113,8 @@ function extractAmountFromText(raw) {
     return 1000000;
   }
 
-  // Numeric + الف / الاف / k
-  const numK = norm.match(/(\d+(?:[.,]\d+)?)\s*(?:الف|الاف|آلاف|k)\b/);
+  // Numeric + الف / الاف / k (avoid \b on Arabic chars)
+  const numK = norm.match(/(\d+(?:[.,]\d+)?)\s*(?:الف|الاف|k)(?:\s|$)/);
   if (numK) {
     const base = parseFloat(numK[1].replace(',', '.'));
     const half = /ونص/.test(norm) ? 500 : 0;
@@ -123,14 +123,14 @@ function extractAmountFromText(raw) {
 
   // Spoken word + الف (e.g. "بأربعة آلاف", "عشرين الف", "خمسة وعشرين الف")
   if (/الفين/.test(norm)) return 2000;
-  const wordMatches = norm.match(/(?:ب)?([ا-ي]+)(?:\s+و\s*([ا-ي]+))?\s*(?:الف|الاف)/);
+  const wordMatches = norm.match(/(?:^|\s|ب)([ا-ي]+)(?:\s+و\s*([ا-ي]+))?\s*(?:الف|الاف)(?:\s|$)/);
   if (wordMatches) {
-    const w1 = WORD_NUMS[wordMatches[1].replace(/^ب/, '')] || 0;
+    const w1 = WORD_NUMS[wordMatches[1]] || 0;
     const w2 = wordMatches[2] ? (WORD_NUMS[wordMatches[2]] || 0) : 0;
     const sum = w1 + w2;
     if (sum > 0) return sum * 1000;
   }
-  if (/\bالف\b/.test(norm)) return /ونص/.test(norm) ? 1500 : 1000;
+  if (/(?:^|\s)الف(?:\s|$)/.test(norm)) return /ونص/.test(norm) ? 1500 : 1000;
 
   // Plain numbers
   const plainNum = norm.match(/(\d+(?:[.,]\d+)?)/);
@@ -163,8 +163,8 @@ function parseSmartSentence(rawText) {
   const norm = normalizeArabic(raw).toLowerCase();
 
   let type = 'expense';
-  if (/قرضت|داينت|سلفت|ادينت\s+ل/.test(norm)) type = 'lent';
-  else if (/اقترضت|تداينت|استلفت|دين\s+من/.test(norm)) type = 'borrowed';
+  if (/اقترضت|تداينت|استلفت|دين\s+من/.test(norm)) type = 'borrowed';
+  else if (/قرضت|داينت|سلفت|ادينت\s+ل/.test(norm)) type = 'lent';
   else if (/راتب|استلمت|اجاني|دخل|مكافاه|ارباح|حواله|قبضت|salary|income/.test(norm)) type = 'income';
 
   const amount = extractAmountFromText(raw);
@@ -172,16 +172,17 @@ function parseSmartSentence(rawText) {
   // Extract person for debts
   let person = '';
   if (type === 'lent' || type === 'borrowed') {
-    const pMatch = raw.match(/(?:قرضت|داينت|سلفت|من|لـ?)\s+([^\d\s]+(?:\s+[^\d\s]+)?)/);
-    if (pMatch && !['الف', 'ألف', 'مليون', 'دينار', 'دولار'].includes(normalizeArabic(pMatch[1]))) {
+    const pMatch = norm.match(/(?:تداينت\s+من|اقترضت\s+من|استلفت\s+من|قرضت|داينت|سلفت)\s+([^\d\s]+)/);
+    if (pMatch && !WORD_NUMS[pMatch[1]] && !['الف', 'الاف', 'مليون', 'دينار', 'دولار'].includes(pMatch[1])) {
       person = pMatch[1].trim();
     }
   }
 
   // Clean description by removing amount tokens
-  let desc = raw
-    .replace(/\d+(?:[.,]\d+)?\s*(?:ألف|الف|آلاف|الاف|مليون|دينار|دولار|k)?/gi, '')
-    .replace(/\b(?:بأربعة|باربعة|بثلاثة|بخمسة|بعشرة|بعشرين|بخمسين|آلاف|ألف|الاف|الف|الفين|ألفين|ونص|ربع|نص|مليون|دينار|دولار)\b/gi, '')
+  const amountWords = Object.keys(WORD_NUMS).map((w) => `ب?${w}`).join('|');
+  let desc = normalizeArabic(raw)
+    .replace(/\d+(?:[.,]\d+)?\s*(?:الف|الاف|مليون|دينار|دولار|k)?/gi, '')
+    .replace(new RegExp(`(?:^|\\s)(?:${amountWords}|الاف|الف|الفين|ونص|ربع|نص|مليون|دينار|دولار)(?=\\s|$)`, 'gi'), ' ')
     .replace(/\s+/g, ' ')
     .trim();
   if (!desc) desc = type === 'income' ? 'دخل جديد' : (type === 'expense' ? 'مصروف' : (person ? `دين (${person})` : 'دين'));

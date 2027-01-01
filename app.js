@@ -1101,12 +1101,16 @@ window.openEditStatModal = function (type) {
   const meta = {
     income: { title: 'تعديل الدخل', current: sum.income },
     expense: { title: 'تعديل المصاريف', current: sum.expense },
-    lent: { title: 'تعديل القرض (لك)', current: sum.lent },
-    borrowed: { title: 'تعديل الدين (عليك)', current: sum.borrowed }
+    lent: { title: 'تعديل القرض', current: sum.lent },
+    borrowed: { title: 'تعديل الدين', current: sum.borrowed }
   }[type] || { title: 'تعديل', current: 0 };
 
   document.getElementById('editStatTitle').textContent = `✏️ ${meta.title}`;
   document.getElementById('editStatCurrentInfo').textContent = `القيمة الحالية في "${fund.name}": ${formatIQD(meta.current)}`;
+  const hintEl = document.getElementById('editStatResetHint');
+  if (hintEl) {
+    hintEl.classList.toggle('hidden', type !== 'income' && type !== 'expense');
+  }
   document.getElementById('editStatAmountInput').value = meta.current;
   window.openModal('editStatModal');
   setTimeout(() => {
@@ -1118,7 +1122,13 @@ window.openEditStatModal = function (type) {
 window.saveEditStat = function (zeroIt = false) {
   const fund = getActiveFund();
   const rawVal = zeroIt ? 0 : Math.max(0, parseFloat(document.getElementById('editStatAmountInput').value) || 0);
-  appState.transactions = appState.transactions.filter((t) => !(t.fundId === fund.id && t.type === editingStatType));
+  const isCycleReset = editingStatType === 'income' || editingStatType === 'expense';
+  if (isCycleReset) {
+    // Archive old cycle by date and reset all income & expenses like a fresh payday
+    archiveAndResetCycle(fund);
+  } else {
+    appState.transactions = appState.transactions.filter((t) => !(t.fundId === fund.id && t.type === editingStatType));
+  }
   if (rawVal > 0) {
     const labelMap = { income: 'دخل', expense: 'مصاريف', lent: 'قرض', borrowed: 'دين' };
     const catMap = { income: 'دخل وراتب', expense: 'أخرى', lent: 'ديون وتسويات', borrowed: 'ديون وتسويات' };
@@ -1132,7 +1142,7 @@ window.saveEditStat = function (zeroIt = false) {
       category: catMap[editingStatType] || 'أخرى',
       person: '',
       tags: [],
-      note: 'تعديل يدوي',
+      note: isCycleReset ? 'بداية حساب جديد' : 'تعديل يدوي',
       addedBy: fund.member || 'أنا',
       createdAt: new Date().toISOString()
     });
@@ -1140,7 +1150,11 @@ window.saveEditStat = function (zeroIt = false) {
   saveState();
   window.closeModal('editStatModal');
   window.renderAll();
-  showToast(rawVal === 0 ? '✓ تم التصفير بنجاح' : `✓ تم التعديل إلى ${formatIQD(rawVal)}`);
+  if (isCycleReset) {
+    showToast(rawVal === 0 ? '✓ تم أرشفة الدورة وتصفير الحساب بالكامل' : `✓ تم أرشفة الدورة وبدء حساب جديد (${formatIQD(rawVal)})`);
+  } else {
+    showToast(rawVal === 0 ? '✓ تم التصفير بنجاح' : `✓ تم التعديل إلى ${formatIQD(rawVal)}`);
+  }
 };
 
 window.openBalanceMatch = function () {

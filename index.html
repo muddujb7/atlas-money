@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=22" />
+  <link rel="stylesheet" href="./styles.css?v=23" />
 </head>
 <body>
   <div class="container">
@@ -65,23 +65,19 @@
       </div>
 
       <div class="summary-stats">
-        <div class="stat-box income" onclick="openEditStatModal('income')" title="تعديل الدخل يدوياً">
-          <span class="stat-edit-icon" aria-hidden="true">✏️</span>
+        <div class="stat-box income">
           <span>الدخل</span>
           <strong id="incomeTotal">0</strong>
         </div>
-        <div class="stat-box expense" onclick="openEditStatModal('expense')" title="تعديل المصاريف يدوياً">
-          <span class="stat-edit-icon" aria-hidden="true">✏️</span>
+        <div class="stat-box expense">
           <span>المصاريف</span>
           <strong id="expenseTotal">0</strong>
         </div>
-        <div class="stat-box lent" onclick="openEditStatModal('lent')" title="تعديل القرض يدوياً">
-          <span class="stat-edit-icon" aria-hidden="true">✏️</span>
+        <div class="stat-box lent">
           <span>القرض</span>
           <strong id="lentTotal">0</strong>
         </div>
-        <div class="stat-box borrowed" onclick="openEditStatModal('borrowed')" title="تعديل الدين يدوياً">
-          <span class="stat-edit-icon" aria-hidden="true">✏️</span>
+        <div class="stat-box borrowed">
           <span>الدين</span>
           <strong id="borrowedTotal">0</strong>
         </div>
@@ -385,6 +381,10 @@
         <button class="icon-btn" onclick="closeModal('settingsMenuModal')">✕</button>
       </div>
       <div class="menu-stack">
+        <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openEditStatModal('income');">✏️ تعديل الدخل (بدء حساب جديد)</button>
+        <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openEditStatModal('expense');">✏️ تعديل المصاريف (بدء حساب جديد)</button>
+        <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openEditStatModal('lent');">✏️ تعديل القرض</button>
+        <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openEditStatModal('borrowed');">✏️ تعديل الدين</button>
         <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openPaydayModal();">🗓️ موعد استلام الراتب والتجديد التلقائي</button>
         <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openBudgetModal();">📊 تحديد سقف الميزانية الشهرية</button>
         <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openBalanceMatch();">⚖️ مطابقة الرصيد مع جيبك</button>
@@ -399,11 +399,14 @@
         <h3 id="editStatTitle">✏️ تعديل يدوي</h3>
         <button class="icon-btn" onclick="closeModal('editStatModal')">✕</button>
       </div>
-      <p id="editStatCurrentInfo" style="font-size:0.85rem; color:var(--muted); margin-bottom:12px;"></p>
+      <p id="editStatCurrentInfo" style="font-size:0.85rem; color:var(--muted); margin-bottom:8px;"></p>
+      <p id="editStatResetHint" class="hidden" style="font-size:0.78rem; color:var(--warn); margin-bottom:10px; line-height:1.6;">
+        ⚠️ تعديل الدخل أو المصاريف سيؤرشف الدورة الحالية بالتاريخ ويصفّر كلشي ليبدأ حساب جديد كأنما استلمت راتباً جديداً.
+      </p>
       <label class="field-label">المبلغ الجديد (د.ع)</label>
       <input id="editStatAmountInput" type="number" class="field-input" placeholder="0" onkeydown="if(event.key==='Enter') saveEditStat(false)" />
       <div style="display:flex; gap:8px; margin-top:14px;">
-        <button class="primary-btn" style="flex:1;" onclick="saveEditStat(false)">✓ حفظ التعديل</button>
+        <button class="primary-btn" style="flex:1;" onclick="saveEditStat(false)">✓ حفظ وبدء</button>
         <button class="icon-btn" style="color:var(--danger); border-color:rgba(244,63,94,0.35);" onclick="saveEditStat(true)">تصفير (0)</button>
       </div>
     </div>
@@ -418,6 +421,6 @@
 
   <canvas id="statementCanvas" style="display:none;"></canvas>
   <div class="toast" id="toast">تم الحفظ ✓</div>
-  <script src="./app.js?v=22"></script>
+  <script src="./app.js?v=23"></script>
 </body>
 </html>

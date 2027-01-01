@@ -120,6 +120,125 @@ function normalizeArabic(s) {
     .trim();
 }
 
+const TYPO_MAP = {
+  // أفعال الصرف والشراء
+  'صوف': 'صرف', 'صزف': 'صرف', 'ضرف': 'صرف', 'ضوف': 'صرف', 'صرب': 'صرف', 'صرت': 'صرف',
+  'صوفت': 'صرفت', 'ضوفت': 'صرفت', 'صرقت': 'صرفت', 'صلفت': 'صرفت', 'صرفن': 'صرفت',
+  'اشتزيت': 'اشتريت', 'اشنريت': 'اشتريت', 'اسنريت': 'اشتريت', 'اشترت': 'اشتريت', 'استريت': 'اشتريت',
+  'دفغت': 'دفعت', 'دفت': 'دفعت', 'دفعتت': 'دفعت',
+  'اخدت': 'اخذت', 'احذت': 'اخذت',
+  // الدخل والراتب
+  'دحل': 'دخل', 'زخل': 'دخل', 'دخن': 'دخل', 'الدحل': 'الدخل', 'التدخل': 'الدخل',
+  'الوارذ': 'الوارد', 'الوارت': 'الوارد', 'وارذ': 'وارد',
+  'رانب': 'راتب', 'رايب': 'راتب', 'راتي': 'راتب', 'الرانب': 'الراتب', 'الراتي': 'الراتب',
+  'اسنلمت': 'استلمت', 'اسلمت': 'استلمت', 'استمت': 'استلمت',
+  'قبضن': 'قبضت', 'قبظت': 'قبضت', 'اجني': 'اجاني', 'اجانب': 'اجاني',
+  // الديون
+  'اقنرضت': 'اقترضت', 'اقترظت': 'اقترضت', 'تداينن': 'تداينت', 'تدايبت': 'تداينت',
+  'قرضن': 'قرضت', 'قرظت': 'قرضت', 'داينن': 'داينت', 'سلقت': 'سلفت',
+  // الأرقام والعملة
+  'الق': 'الف', 'اللف': 'الف', 'يلف': 'الف', 'الاق': 'الاف', 'اللاف': 'الاف',
+  'الفن': 'الفين', 'مليوم': 'مليون', 'ملوين': 'مليون', 'مليوت': 'مليون',
+  'حمسه': 'خمسه', 'حمسميه': 'خمسميه', 'خمسميت': 'خمسميه',
+  'ميتن': 'ميتين', 'ميئتين': 'ميتين', 'نص': 'نص', 'ونص': 'ونص',
+  // أوامر وأسئلة صوتية
+  'افتج': 'افتح', 'افنح': 'افتح', 'افتخ': 'افتح',
+  'امسج': 'امسح', 'امشح': 'امسح', 'امسخ': 'امسح',
+  'احدف': 'احذف', 'احزف': 'احذف', 'تراجغ': 'تراجع', 'تراجح': 'تراجع',
+  'رصدي': 'رصيدي', 'رضيدي': 'رصيدي', 'وصيدي': 'رصيدي', 'الرصيذ': 'الرصيد',
+  'باقيلى': 'باقيلي', 'بقيلي': 'باقيلي', 'فلوسى': 'فلوسي',
+  'مصاريقي': 'مصاريفي', 'مصازيفي': 'مصاريفي', 'مصارفي': 'مصاريفي', 'مصاريفى': 'مصاريفي',
+  'احصايات': 'احصائيات', 'احضائيات': 'احصائيات', 'الاحصايات': 'الاحصائيات', 'الاحصائات': 'الاحصائيات',
+  'ديوت': 'ديون', 'ريون': 'ديون', 'الديوت': 'الديون',
+  'معاملاتى': 'معاملات', 'المعاملاتت': 'المعاملات',
+  'وضعيي': 'وضعي', 'وضعج': 'وضعي', 'مسموحلى': 'مسموحلي',
+  // فئات ومصاريف شائعة
+  'ساورما': 'شاورما', 'شاوزما': 'شاورما', 'شاورمه': 'شاورما', 'شاورنا': 'شاورما',
+  'بانزين': 'بنزين', 'بنزيل': 'بنزين', 'بنربن': 'بنزين', 'بترين': 'بنزين',
+  'تاكسي': 'تكسي', 'نكسي': 'تكسي', 'تكسى': 'تكسي',
+  'صموم': 'صمون', 'ضمون': 'صمون', 'سمون': 'صمون',
+  'صيدليه': 'صيدليه', 'ضيدليه': 'صيدليه', 'صيذليه': 'صيدليه',
+  'انترنيت': 'انترنت', 'انترنبت': 'انترنت', 'انتزنت': 'انترنت',
+  'كهربا': 'كهرباء', 'كهرباءه': 'كهرباء', 'ايجر': 'ايجار', 'اجار': 'ايجار'
+};
+
+const FUZZY_LEXICON = [
+  'صرف', 'صرفت', 'اشتريت', 'دفعت', 'اخذت', 'دخل', 'الدخل', 'الوارد', 'وارد',
+  'راتب', 'الراتب', 'استلمت', 'قبضت', 'اجاني', 'مكافاه', 'ارباح', 'حواله',
+  'اقترضت', 'تداينت', 'استلفت', 'قرضت', 'داينت', 'سلفت',
+  'الف', 'الاف', 'الفين', 'مليون', 'خمسميه', 'اربعميه', 'ثلاثميه', 'ميتين', 'ستميه', 'سبعميه', 'ثمنميه', 'تسعميه',
+  'افتح', 'امسح', 'احذف', 'تراجع', 'رصيدي', 'الرصيد', 'باقيلي', 'فلوسي',
+  'مصاريفي', 'مصاريف', 'المصاريف', 'دخلي', 'وضعي', 'مسموحلي',
+  'الاحصائيات', 'احصائيات', 'الديون', 'ديون', 'المعاملات', 'معاملات', 'الصناديق', 'صناديق',
+  'شاورما', 'بنزين', 'تكسي', 'صمون', 'مطعم', 'قهوه', 'كوفي', 'فواتير', 'كهرباء', 'انترنت', 'ايجار', 'صيدليه', 'علاج'
+];
+
+function editDistance(a, b) {
+  const m = a.length;
+  const n = b.length;
+  if (Math.abs(m - n) > 2) return 99;
+  const dp = Array.from({ length: m + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= n; j++) dp[0][j] = j;
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+    }
+  }
+  return dp[m][n];
+}
+
+function fuzzyCorrectWord(word) {
+  if (!word || word.length < 3 || /^\d/.test(word)) return word;
+  if (TYPO_MAP[word]) return TYPO_MAP[word];
+  if (WORD_NUMS[word] || FUZZY_LEXICON.includes(word)) return word;
+
+  // Handle Iraqi "ب" prefix (e.g. بصوف -> بصرف, بالق -> بالف)
+  if (word.startsWith('ب') && word.length >= 4) {
+    const stem = word.slice(1);
+    if (TYPO_MAP[stem]) return 'ب' + TYPO_MAP[stem];
+    if (WORD_NUMS[stem] || FUZZY_LEXICON.includes(stem)) return word;
+  }
+
+  const maxDist = word.length <= 4 ? 1 : 2;
+  let best = word;
+  let bestDist = maxDist + 1;
+  for (const target of FUZZY_LEXICON) {
+    if (Math.abs(target.length - word.length) > maxDist) continue;
+    const d = editDistance(word, target);
+    if (d < bestDist || (d === bestDist && target[0] === word[0] && best[0] !== word[0])) {
+      bestDist = d;
+      best = target;
+    }
+  }
+  return best;
+}
+
+function fuzzyCorrectText(raw) {
+  let s = normalizeArabic(raw)
+    .replace(/(\d),(?=\d{3}(?:\D|$))/g, '$1')
+    .toLowerCase();
+  // Merge split Arabic hundreds like "خمس ميه" -> "خمسميه"
+  s = s
+    .replace(/\b(ب)?ثلاث\s+ميه\b/g, '$1ثلاثميه')
+    .replace(/\b(ب)?اربع\s+ميه\b/g, '$1اربعميه')
+    .replace(/\b(ب)?خمس\s+ميه\b/g, '$1خمسميه')
+    .replace(/\b(ب)?ست\s+ميه\b/g, '$1ستميه')
+    .replace(/\b(ب)?سبع\s+ميه\b/g, '$1سبعميه')
+    .replace(/\b(ب)?ثمن\s+ميه\b/g, '$1ثمنميه')
+    .replace(/\b(ب)?تسع\s+ميه\b/g, '$1تسعميه');
+
+  return s
+    .split(/(\s+)/)
+    .map((tok) => {
+      if (!tok || /^\s+$/.test(tok)) return tok;
+      const m = tok.match(/^([^\u0621-\u064Aa-z0-9]*)([\u0621-\u064Aa-z0-9]+)([^\u0621-\u064Aa-z0-9]*)$/i);
+      if (!m) return tok;
+      return `${m[1]}${fuzzyCorrectWord(m[2])}${m[3]}`;
+    })
+    .join('');
+}
+
 const WORD_NUMS = {
   'واحد': 1, 'واحده': 1, 'اثنين': 2, 'ثنين': 2, 'ثلاثه': 3, 'ثلاث': 3, 'تلاثه': 3,
   'اربعه': 4, 'اربع': 4, 'خمسه': 5, 'خمس': 5, 'سته': 6, 'ست': 6,
@@ -133,9 +252,7 @@ const WORD_NUMS = {
 };
 
 function extractAmountFromText(raw) {
-  const norm = normalizeArabic(raw)
-    .replace(/(\d),(?=\d{3}(?:\D|$))/g, '$1')
-    .toLowerCase();
+  const norm = fuzzyCorrectText(raw);
 
   if (/مليون\s+ونص/.test(norm)) return 1500000;
   if (/نص\s+مليون/.test(norm)) return 500000;
@@ -189,14 +306,14 @@ function suggestCategory(desc, type) {
 
 function parseSmartSentence(rawText) {
   const raw = String(rawText ?? '').trim();
-  const norm = normalizeArabic(raw).toLowerCase();
+  const norm = fuzzyCorrectText(raw);
 
   let type = 'expense';
   if (/اقترضت|تداينت|استلفت|دين\s+من/.test(norm)) type = 'borrowed';
   else if (/قرضت|داينت|سلفت|ادينت\s+ل/.test(norm)) type = 'lent';
   else if (/راتب|استلمت|اجاني|دخل|الدخل|الوارد|وارد|مكافاه|ارباح|حواله|قبضت|كسبت|بعت|salary|income/.test(norm)) type = 'income';
 
-  const amount = extractAmountFromText(raw);
+  const amount = extractAmountFromText(norm);
 
   let person = '';
   if (type === 'lent' || type === 'borrowed') {
@@ -207,9 +324,9 @@ function parseSmartSentence(rawText) {
   }
 
   const amountWords = Object.keys(WORD_NUMS).map((w) => `ب?${w}`).join('|');
-  let desc = normalizeArabic(raw)
+  let desc = norm
     .replace(/\d+(?:[.,]\d+)?\s*(?:الف|الاف|مليون|دينار|د\.ع|k)?/gi, '')
-    .replace(new RegExp(`(?:^|\\s)(?:${amountWords}|الاف|الف|الفين|ونص|ربع|نص|مليون|دينار|ب|اشتريت|صرفت|دفعت|اخذت|الدخل|الوارد)(?=\\s|$)`, 'gi'), ' ')
+    .replace(new RegExp(`(?:^|\\s)(?:${amountWords}|الاف|الف|الفين|ونص|ربع|نص|مليون|دينار|ب|اشتريت|صرفت|صرف|دفعت|اخذت|الدخل|الوارد)(?=\\s|$)`, 'gi'), ' ')
     .replace(/\s+/g, ' ')
     .trim();
   if (!desc) desc = type === 'income' ? 'دخل' : (type === 'expense' ? 'مصروف' : (person ? `دين (${person})` : 'دين'));
@@ -236,7 +353,7 @@ window.handleVoiceCommand = function (rawText, fromVoice = true) {
     showToast('اكتب أو قل المعاملة أو الأمر أولاً');
     return;
   }
-  const norm = normalizeArabic(raw).toLowerCase().trim();
+  const norm = fuzzyCorrectText(raw).trim();
   const inputEl = document.getElementById('smartTextInput');
   if (inputEl) inputEl.value = raw;
 
@@ -460,10 +577,10 @@ function splitMultiTransactions(raw) {
   );
   const results = [];
   for (const chunk of coarse) {
-    const normChunk = normalizeArabic(chunk);
+    const normChunk = fuzzyCorrectText(chunk);
     const matches = [...normChunk.matchAll(amtPattern)];
     if (matches.length <= 1) {
-      results.push(chunk);
+      results.push(normChunk);
       continue;
     }
     let cursor = 0;

@@ -1701,15 +1701,33 @@ function setReceiptDraftPreview(dataUrl) {
 }
 
 let draftReceiptOcrSrc = '';
+let draftReceiptRawImg = null;
+let draftReceiptRotation = 0;
 let autoOpenAndScanReceipt = false;
+let ocrRetryCursor = 0;
+let lastUsedOcrStrategyId = '';
+
+const OCR_STRATEGIES = [
+  { id: 'contrast', label: 'أسلوب التباين الذكي وكشف الوضع الليلي', lang: 'ara+eng', mode: 'contrast', multiAngle: false },
+  { id: 'threshold', label: 'أسلوب عزل الظلال (أبيض وأسود)', lang: 'ara+eng', mode: 'threshold', multiAngle: false },
+  { id: 'auto_rotate', label: 'أسلوب التدوير التلقائي (90° / 270° / 180°)', lang: 'ara+eng', mode: 'contrast', multiAngle: true },
+  { id: 'digits_eng', label: 'أسلوب تركيز الأرقام والإنجليزية', lang: 'eng+ara', mode: 'digits_boost', multiAngle: false },
+  { id: 'threshold_rotate', label: 'أسلوب التدوير + عزل الظلال العميق', lang: 'ara+eng', mode: 'threshold', multiAngle: true }
+];
 
 window.clearReceiptDraft = function () {
   draftReceiptOcrSrc = '';
+  draftReceiptRawImg = null;
+  draftReceiptRotation = 0;
+  ocrRetryCursor = 0;
+  lastUsedOcrStrategyId = '';
   setReceiptOcrLoading(false);
   const inp = document.getElementById('revReceiptInput');
   if (inp) inp.value = '';
   const st = document.getElementById('revReceiptOcrStatus');
   if (st) { st.textContent = ''; st.classList.add('hidden'); }
+  const candEl = document.getElementById('revReceiptOcrCandidates');
+  if (candEl) { candEl.innerHTML = ''; candEl.classList.add('hidden'); }
   setReceiptDraftPreview('');
 };
 
@@ -1719,13 +1737,52 @@ window.triggerReceiptScan = function () {
   if (inp) inp.click();
 };
 
+window.viewDraftReceipt = function () {
+  if (!draftReceiptImg) return;
+  const imgEl = document.getElementById('receiptViewImg');
+  if (imgEl) imgEl.src = draftReceiptImg;
+  window.openModal('receiptViewModal');
+};
+
+window.rotateReceiptDraft = function (delta = 90) {
+  if (!draftReceiptRawImg) { showToast('لا توجد صورة لتدويرها'); return; }
+  draftReceiptRotation = (draftReceiptRotation + delta + 360) % 360;
+  const preview = renderCompressedReceiptPreview(draftReceiptRawImg, draftReceiptRotation);
+  setReceiptDraftPreview(preview);
+  draftReceiptOcrSrc = renderOcrVariant(draftReceiptRawImg, draftReceiptRotation, 'contrast');
+  showToast(`تم تدوير الوصل (${draftReceiptRotation}°) — جاري إعادة القراءة...`);
+  window.runReceiptOcr('single_contrast');
+};
+
+window.selectOcrCandidateAmount = function (amt) {
+  const amtEl = document.getElementById('revAmount');
+  if (amtEl) amtEl.value = amt;
+  showToast(`تم اختيار المبلغ: ${formatIQD(amt)}`);
+};
+
+function renderOcrCandidateChips(candidates, chosenAmount) {
+  const box = document.getElementById('revReceiptOcrCandidates');
+  if (!box) return;
+  const uniq = [...new Set((candidates || []).filter((n) => n >= 250))].slice(0, 5);
+  if (uniq.length <= 1) {
+    box.innerHTML = '';
+    box.classList.add('hidden');
+    return;
+  }
+  box.innerHTML = `<span style="font-size:0.72rem; color:var(--muted); align-self:center;">مبالغ بالوصل:</span>` +
+    uniq.map((n) => `<button type="button" class="amt-chip" style="${n === chosenAmount ? 'border-color:var(--accent); font-weight:900;' : ''}" onclick="selectOcrCandidateAmount(${n})">${Number(n).toLocaleString('en-US')}</button>`).join('');
+  box.classList.remove('hidden');
+}
+
 window.parseOcrReceiptText = function (rawText) {
   if (!rawText || typeof rawText !== 'string') return null;
   const toEnDigits = (s) => s.replace(/[٠-٩]/g, (d) => '0123456789'['٠١٢٣٤٥٦٧٨٩'.indexOf(d)]).replace(/٬/g, ',');
   const normalizedForBank = toEnDigits(rawText);
   if (/(?:سوبر\s*كي|super\s*qi|زين\s*كاش|zain\s*cash|كي\s*كارد|qicard|الرافدين|rafidain|تم\s*خصم|تم\s*ايداع|تم\s*إيداع|debited|credited)/i.test(normalizedForBank)) {
     const bankParsed = parseBankNotification(normalizedForBank);
-    if (bankParsed) return bankParsed;
+    if (bankParsed) {
+      return { ...bankParsed, matchedTotalKeyword: true, candidates: [bankParsed.amount] };
+    }
   }
 
   const cleaned = normalizedForBank.replace(/\r/g, '');
@@ -1737,7 +1794,6 @@ window.parseOcrReceiptText = function (rawText) {
 
   const extractNums = (line) => {
     if (ignoreLineRe.test(line) && !totalKeyRe.test(line)) return [];
-    // Strip dates like 2027/01/01 or 01-01-2027 and times like 14:30
     const sanitized = line
       .replace(/\b\d{1,4}[\/\-]\d{1,2}[\/\-]\d{1,4}\b/g, ' ')
       .replace(/\b\d{1,2}:\d{2}(?::\d{2})?\b/g, ' ');
@@ -1745,8 +1801,8 @@ window.parseOcrReceiptText = function (rawText) {
     const matches = sanitized.match(/\d{1,3}(?:[,\.\s]\d{3})+|\d{3,8}/g) || [];
     for (const m of matches) {
       const compact = m.replace(/[,\.\s]/g, '');
-      if (/^(?:07\d{8,9}|9647\d{8,9})$/.test(compact)) continue; // skip Iraqi phone numbers
-      if (/^(?:19|20)\d{2}$/.test(compact)) continue; // skip calendar years
+      if (/^(?:07\d{8,9}|9647\d{8,9})$/.test(compact)) continue;
+      if (/^(?:19|20)\d{2}$/.test(compact)) continue;
       const val = parseInt(compact, 10);
       if (val >= 250 && val <= 100000000) out.push(val);
     }
@@ -1754,30 +1810,33 @@ window.parseOcrReceiptText = function (rawText) {
   };
 
   let bestAmount = 0;
+  let matchedTotalKeyword = false;
   for (let i = lines.length - 1; i >= 0; i--) {
     if (totalKeyRe.test(lines[i])) {
       const nums = extractNums(lines[i]);
       if (nums.length) {
         bestAmount = Math.max(...nums);
+        matchedTotalKeyword = true;
         break;
       }
-      // Handle cases where label is on one line and the total amount is on the very next line
       if (i + 1 < lines.length) {
         const nextNums = extractNums(lines[i + 1]);
         if (nextNums.length) {
           bestAmount = Math.max(...nextNums);
+          matchedTotalKeyword = true;
           break;
         }
       }
     }
   }
-  if (!bestAmount) {
-    const allNums = lines.flatMap(extractNums);
-    if (allNums.length) bestAmount = Math.max(...allNums);
+  const allNums = lines.flatMap(extractNums);
+  if (!bestAmount && allNums.length) {
+    bestAmount = Math.max(...allNums);
   }
   if (!bestAmount) return null;
 
-  // Pick merchant/title from top meaningful non-numeric, non-date, non-phone lines
+  const candidates = [...new Set([bestAmount, ...allNums.sort((a, b) => b - a)])];
+
   let desc = '';
   for (const l of lines.slice(0, 7)) {
     if (ignoreLineRe.test(l) || totalKeyRe.test(l)) continue;
@@ -1796,7 +1855,9 @@ window.parseOcrReceiptText = function (rawText) {
     category,
     person: '',
     tags: ['#وصل'],
-    note: 'مستخرج تلقائياً من صورة الوصل (OCR)'
+    note: 'مستخرج تلقائياً من صورة الوصل (OCR)',
+    matchedTotalKeyword,
+    candidates
   };
 };
 
@@ -1836,45 +1897,312 @@ function setReceiptOcrLoading(active, title = 'جاري قراءة الفاتو�
   if (fillEl) fillEl.style.width = `${cleanPct}%`;
 }
 
-window.runReceiptOcr = async function () {
-  const ocrInput = draftReceiptOcrSrc || draftReceiptImg;
-  if (!ocrInput) { showToast('أرفق صورة الوصل أولاً'); return; }
+function computeOtsuThreshold(hist, total) {
+  let sum = 0;
+  for (let i = 0; i < 256; i++) sum += i * hist[i];
+  let sumB = 0, wB = 0, maxVar = -1, threshold = 128;
+  for (let t = 0; t < 256; t++) {
+    wB += hist[t];
+    if (wB === 0) continue;
+    const wF = total - wB;
+    if (wF === 0) break;
+    sumB += t * hist[t];
+    const mB = sumB / wB;
+    const mF = (sum - sumB) / wF;
+    const between = wB * wF * (mB - mF) * (mB - mF);
+    if (between > maxVar) {
+      maxVar = between;
+      threshold = t;
+    }
+  }
+  return threshold;
+}
+
+function renderOcrVariant(img, angle = 0, mode = 'contrast') {
+  try {
+    const rot = ((angle % 360) + 360) % 360;
+    const swap = rot === 90 || rot === 270;
+    const srcW = swap ? img.height : img.width;
+    const srcH = swap ? img.width : img.height;
+    const maxDim = 1450;
+    let scale = 1;
+    if (Math.max(srcW, srcH) > maxDim) scale = maxDim / Math.max(srcW, srcH);
+    else if (Math.max(srcW, srcH) < 750) scale = Math.min(2.2, 1050 / Math.max(1, Math.max(srcW, srcH)));
+
+    const outW = Math.max(1, Math.round(srcW * scale));
+    const outH = Math.max(1, Math.round(srcH * scale));
+    const c = document.createElement('canvas');
+    c.width = outW;
+    c.height = outH;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, outW, outH);
+
+    ctx.save();
+    ctx.translate(outW / 2, outH / 2);
+    ctx.rotate((rot * Math.PI) / 180);
+    const drawW = Math.round(img.width * scale);
+    const drawH = Math.round(img.height * scale);
+    ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+    ctx.restore();
+
+    // Pure pixel-level enhancement (100% compatible with iOS Safari + Android)
+    const imgData = ctx.getImageData(0, 0, outW, outH);
+    const d = imgData.data;
+    const nPix = outW * outH;
+    const lum = new Uint8Array(nPix);
+    const hist = new Uint32Array(256);
+    let sumLum = 0;
+
+    for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+      const g = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+      lum[p] = g;
+      hist[g]++;
+      sumLum += g;
+    }
+
+    const meanLum = sumLum / Math.max(1, nPix);
+    const isDarkTheme = meanLum < 115; // Auto-invert dark-mode screenshots (e.g. SuperQi / ZainCash)
+
+    // Find 2%..98% bounds for contrast stretching
+    let low = 0, high = 255, acc = 0;
+    const lowCut = nPix * 0.02, highCut = nPix * 0.98;
+    for (let b = 0; b < 256; b++) {
+      acc += hist[b];
+      if (acc >= lowCut) { low = b; break; }
+    }
+    acc = 0;
+    for (let b = 255; b >= 0; b--) {
+      acc += hist[b];
+      if (acc >= (nPix - highCut)) { high = b; break; }
+    }
+    const span = Math.max(24, high - low);
+    const otsu = mode === 'threshold' ? computeOtsuThreshold(hist, nPix) : 128;
+
+    for (let i = 0, p = 0; i < d.length; i += 4, p++) {
+      let v = lum[p];
+      if (mode === 'threshold') {
+        v = v > otsu ? 255 : 0;
+        if (isDarkTheme) v = 255 - v;
+      } else {
+        v = Math.max(0, Math.min(255, ((v - low) * 255) / span));
+        if (isDarkTheme) v = 255 - v;
+        const factor = mode === 'digits_boost' ? 2.05 : 1.55;
+        v = Math.max(0, Math.min(255, Math.round((v - 128) * factor + 128)));
+      }
+      d[i] = d[i + 1] = d[i + 2] = v;
+      d[i + 3] = 255;
+    }
+    ctx.putImageData(imgData, 0, 0);
+    return c.toDataURL('image/png');
+  } catch {
+    return '';
+  }
+}
+
+function renderCompressedReceiptPreview(img, angle = 0) {
+  const rot = ((angle % 360) + 360) % 360;
+  const swap = rot === 90 || rot === 270;
+  const srcW = swap ? img.height : img.width;
+  const srcH = swap ? img.width : img.height;
+  const maxW = 600;
+  const scale = srcW > maxW ? maxW / srcW : 1;
+  const outW = Math.max(1, Math.round(srcW * scale));
+  const outH = Math.max(1, Math.round(srcH * scale));
+  const c = document.createElement('canvas');
+  c.width = outW;
+  c.height = outH;
+  const ctx = c.getContext('2d');
+  ctx.translate(outW / 2, outH / 2);
+  ctx.rotate((rot * Math.PI) / 180);
+  const drawW = Math.round(img.width * scale);
+  const drawH = Math.round(img.height * scale);
+  ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+  return c.toDataURL('image/jpeg', 0.6);
+}
+
+window.scoreOcrCandidate = function (parsed, confidence = 0, rawText = '') {
+  if (!parsed || !parsed.amount) return Math.round((confidence || 0) * 0.2);
+  let score = 50;
+  if (parsed.matchedTotalKeyword) score += 35;
+  if (parsed.desc && parsed.desc !== 'فاتورة مصورة') score += 18;
+  score += Math.min(25, Math.round((confidence || 0) * 0.25));
+  if (Array.isArray(parsed.candidates) && parsed.candidates.length >= 2) score += 8;
+  const alphaRatio = (String(rawText || '').match(/[\u0621-\u064Aa-z0-9]/gi) || []).length / Math.max(1, String(rawText || '').length);
+  if (alphaRatio > 0.35) score += 8;
+  return score;
+};
+
+async function runSingleOcrPass(Tesseract, imgInput, lang, progressBase, progressSpan, title, sub) {
+  const res = await Tesseract.recognize(imgInput, lang, {
+    logger: (m) => {
+      if (!m || !m.status) return;
+      const p = typeof m.progress === 'number' ? m.progress : 0;
+      if (m.status === 'loading language traineddata') {
+        setReceiptOcrLoading(true, 'جاري تجهيز محرك القراءة...', sub, progressBase + Math.round(p * (progressSpan * 0.35)));
+      } else if (m.status === 'recognizing text') {
+        setReceiptOcrLoading(true, title, sub, progressBase + Math.round(progressSpan * 0.35 + p * (progressSpan * 0.65)));
+      }
+    }
+  });
+  const text = res?.data?.text || '';
+  const conf = Number(res?.data?.confidence) || 0;
+  const parsed = window.parseOcrReceiptText(text);
+  const score = window.scoreOcrCandidate(parsed, conf, text);
+  return { parsed, conf, text, score };
+}
+
+function applyOcrWinnerToForm(winner, strategyLabel) {
+  const st = document.getElementById('revReceiptOcrStatus');
+  if (!winner || !winner.parsed) {
+    if (st) {
+      st.textContent = `لم يُعثر على مبلغ واضح (${strategyLabel}) — جرّب "قراءة مجدداً (آلية أخرى)" أو دوّر الصورة.`;
+      st.classList.remove('hidden');
+    }
+    renderOcrCandidateChips([], 0);
+    showToast('لم يُعثر على مبلغ واضح — جرّب آلية أخرى أو تدوير الصورة');
+    return;
+  }
+
+  const parsed = winner.parsed;
+  const amtEl = document.getElementById('revAmount');
+  const descEl = document.getElementById('revDesc');
+  const typeEl = document.getElementById('revType');
+  const catEl = document.getElementById('revCat');
+  if (amtEl) amtEl.value = parsed.amount;
+  if (descEl && (!descEl.value.trim() || descEl.value === 'معاملة' || descEl.value === 'فاتورة مصورة')) {
+    descEl.value = parsed.desc;
+  }
+  if (typeEl) { typeEl.value = parsed.type; window.toggleReviewPerson(); }
+  if (catEl && parsed.category) catEl.value = parsed.category;
+
+  if (winner.angle !== undefined && draftReceiptRawImg && winner.angle !== draftReceiptRotation) {
+    draftReceiptRotation = winner.angle;
+    setReceiptDraftPreview(renderCompressedReceiptPreview(draftReceiptRawImg, draftReceiptRotation));
+  }
+
+  if (st) {
+    st.textContent = `تم الاستخراج (${strategyLabel}): ${formatIQD(parsed.amount)} · ${parsed.desc}`;
+    st.classList.remove('hidden');
+  }
+  renderOcrCandidateChips(parsed.candidates, parsed.amount);
+  showToast(`تمت قراءة الوصل: ${formatIQD(parsed.amount)}`);
+}
+
+window.retryReceiptOcr = function () {
+  if (!draftReceiptRawImg && !draftReceiptImg) {
+    showToast('أرفق صورة الوصل أولاً');
+    return;
+  }
+  let idx = ocrRetryCursor % OCR_STRATEGIES.length;
+  if (OCR_STRATEGIES[idx].id === lastUsedOcrStrategyId) {
+    idx = (idx + 1) % OCR_STRATEGIES.length;
+  }
+  ocrRetryCursor = (idx + 1) % OCR_STRATEGIES.length;
+  const chosen = OCR_STRATEGIES[idx];
+  window.runReceiptOcr(chosen.id);
+};
+
+window.runReceiptOcr = async function (requestedMode = 'auto') {
+  const hasRaw = Boolean(draftReceiptRawImg);
+  const fallbackSrc = draftReceiptOcrSrc || draftReceiptImg;
+  if (!hasRaw && !fallbackSrc) { showToast('أرفق صورة الوصل أولاً'); return; }
+
   const btn = document.getElementById('revReceiptOcrBtn');
   const st = document.getElementById('revReceiptOcrStatus');
   if (btn) btn.disabled = true;
-  if (st) { st.textContent = 'جاري قراءة النص من الفاتورة...'; st.classList.remove('hidden'); }
-  setReceiptOcrLoading(true, 'جاري تجهيز قارئ الفواتير...', 'تحميل المحرك وقراءة الأرقام تلقائياً', 18);
+  if (st) { st.textContent = 'جاري تحليل الفاتورة بأكثر من آلية...'; st.classList.remove('hidden'); }
+  setReceiptOcrLoading(true, 'جاري تشغيل القارئ الذكي...', 'يتم تجهيز الفحص متعدد الآليات', 10);
+
   try {
     const Tesseract = await loadTesseractLib();
-    setReceiptOcrLoading(true, 'جاري فحص الصورة...', 'استخراج اسم المحل والمبلغ بالدينار', 30);
-    const res = await Tesseract.recognize(ocrInput, 'ara+eng', {
-      logger: (m) => {
-        if (!m || !m.status) return;
-        const p = typeof m.progress === 'number' ? m.progress : 0;
-        if (m.status === 'loading language traineddata') {
-          setReceiptOcrLoading(true, 'جاري تجهيز اللغة العربية والإنجليزية...', 'قد يستغرق ثوانٍ في المرة الأولى فقط', 25 + Math.round(p * 30));
-        } else if (m.status === 'recognizing text') {
-          setReceiptOcrLoading(true, 'جاري قراءة الأرقام والتفاصيل...', 'يتم تحليل بنود الوصل الآن', 55 + Math.round(p * 42));
+    let winner = null;
+    let usedLabel = '';
+
+    if (requestedMode === 'auto') {
+      // Multi-strategy automatic smart pipeline
+      const isLandscape = hasRaw && draftReceiptRawImg.width > draftReceiptRawImg.height * 1.15;
+      const initialAngles = isLandscape ? [90, 270, 0] : [draftReceiptRotation];
+
+      // Pass 1: Contrast enhanced (+ upright check if landscape)
+      for (let i = 0; i < initialAngles.length; i++) {
+        const ang = initialAngles[i];
+        const imgData = hasRaw ? renderOcrVariant(draftReceiptRawImg, ang, 'contrast') : fallbackSrc;
+        const res = await runSingleOcrPass(Tesseract, imgData, 'ara+eng', 12 + i * 12, 22, 'آلية 1: تحسين التباين الذكي...', 'فحص وضوح الأرقام والنص');
+        res.angle = ang;
+        if (!winner || res.score > winner.score) {
+          winner = res;
+          usedLabel = 'التباين الذكي';
+          lastUsedOcrStrategyId = 'contrast';
+        }
+        if (res.parsed?.matchedTotalKeyword && res.score >= 95) break;
+      }
+
+      // Pass 2: Escalate to Otsu Threshold if confidence/score not strong yet
+      if (hasRaw && (!winner?.parsed || winner.score < 85)) {
+        const ang = winner?.angle ?? draftReceiptRotation;
+        const imgThresh = renderOcrVariant(draftReceiptRawImg, ang, 'threshold');
+        const resT = await runSingleOcrPass(Tesseract, imgThresh, 'ara+eng', 42, 22, 'آلية 2: عزل الظلال (أبيض وأسود)...', 'معالجة الإضاءة والورق الحراري');
+        resT.angle = ang;
+        if (!winner || resT.score > winner.score) {
+          winner = resT;
+          usedLabel = 'عزل الظلال Otsu';
+          lastUsedOcrStrategyId = 'threshold';
         }
       }
-    });
-    const text = res?.data?.text || '';
-    const parsed = window.parseOcrReceiptText(text);
-    if (!parsed) {
-      if (st) st.textContent = 'لم يتم التعرف على مبلغ واضح، أدخله يدوياً.';
-      showToast('لم يُعثر على مبلغ واضح بالصورة');
-      return;
+
+      // Pass 3: Escalate to Auto-Rotation 90/270/180 if still weak or missing
+      if (hasRaw && (!winner?.parsed || winner.score < 72)) {
+        const altAngles = [90, 270, 180].filter((a) => !initialAngles.includes(a));
+        for (let i = 0; i < altAngles.length; i++) {
+          const ang = altAngles[i];
+          const imgRot = renderOcrVariant(draftReceiptRawImg, ang, 'contrast');
+          const resR = await runSingleOcrPass(Tesseract, imgRot, 'ara+eng', 65 + i * 8, 10, `آلية 3: فحص التدوير (${ang}°)...`, 'تصحيح اتجاه الفاتورة تلقائياً');
+          resR.angle = ang;
+          if (!winner || resR.score > winner.score) {
+            winner = resR;
+            usedLabel = `تدوير تلقائي ${ang}°`;
+            lastUsedOcrStrategyId = 'auto_rotate';
+          }
+          if (resR.parsed?.matchedTotalKeyword && resR.score >= 88) break;
+        }
+      }
+
+      // Pass 4: Escalate to Digits/English boost if still missing amount
+      if (hasRaw && !winner?.parsed) {
+        const imgDig = renderOcrVariant(draftReceiptRawImg, draftReceiptRotation, 'digits_boost');
+        const resD = await runSingleOcrPass(Tesseract, imgDig, 'eng+ara', 86, 12, 'آلية 4: تركيز الأرقام...', 'محاولة أخيرة لاستخراج المجموع');
+        resD.angle = draftReceiptRotation;
+        if (!winner || resD.score > winner.score) {
+          winner = resD;
+          usedLabel = 'تركيز الأرقام';
+          lastUsedOcrStrategyId = 'digits_eng';
+        }
+      }
+      ocrRetryCursor = (OCR_STRATEGIES.findIndex((s) => s.id === lastUsedOcrStrategyId) + 1) % OCR_STRATEGIES.length;
+    } else {
+      // Explicit retry strategy requested by user!
+      const strat = OCR_STRATEGIES.find((s) => s.id === requestedMode) || OCR_STRATEGIES[0];
+      lastUsedOcrStrategyId = strat.id;
+      usedLabel = strat.label;
+      if (hasRaw && strat.multiAngle) {
+        const angles = [(draftReceiptRotation + 90) % 360, (draftReceiptRotation + 270) % 360, (draftReceiptRotation + 180) % 360, draftReceiptRotation];
+        for (let i = 0; i < angles.length; i++) {
+          const ang = angles[i];
+          const imgData = renderOcrVariant(draftReceiptRawImg, ang, strat.mode);
+          const res = await runSingleOcrPass(Tesseract, imgData, strat.lang, 15 + i * 20, 20, `${strat.label} (${ang}°)...`, 'جاري تجربة زاوية ومعالجة جديدة');
+          res.angle = ang;
+          if (!winner || res.score > winner.score) winner = res;
+          if (res.parsed?.matchedTotalKeyword && res.score >= 92) break;
+        }
+      } else {
+        const imgData = hasRaw ? renderOcrVariant(draftReceiptRawImg, draftReceiptRotation, strat.mode) : fallbackSrc;
+        winner = await runSingleOcrPass(Tesseract, imgData, strat.lang, 20, 75, `${strat.label}...`, 'تطبيق آلية معالجة مختلفة على الصورة');
+        winner.angle = draftReceiptRotation;
+      }
     }
-    const amtEl = document.getElementById('revAmount');
-    const descEl = document.getElementById('revDesc');
-    const typeEl = document.getElementById('revType');
-    const catEl = document.getElementById('revCat');
-    if (amtEl) amtEl.value = parsed.amount;
-    if (descEl && (!descEl.value.trim() || descEl.value === 'معاملة')) descEl.value = parsed.desc;
-    if (typeEl) { typeEl.value = parsed.type; window.toggleReviewPerson(); }
-    if (catEl && parsed.category) catEl.value = parsed.category;
-    if (st) st.textContent = `تم الاستخراج: ${formatIQD(parsed.amount)} · ${parsed.desc}`;
-    showToast(`تمت قراءة الوصل: ${formatIQD(parsed.amount)}`);
+
+    applyOcrWinnerToForm(winner, usedLabel || 'القراءة الذكية');
   } catch (err) {
     if (st) st.textContent = 'تعذرت قراءة الصورة (تحقق من الإنترنت).';
     showToast('تعذرت قراءة الصورة حالياً');
@@ -1884,36 +2212,19 @@ window.runReceiptOcr = async function () {
   }
 };
 
-function buildPreprocessedOcrImage(img) {
-  try {
-    const maxW = 1400;
-    const scale = img.width > maxW ? maxW / img.width : (img.width < 700 ? Math.min(2, 1000 / Math.max(1, img.width)) : 1);
-    const c = document.createElement('canvas');
-    c.width = Math.round(img.width * scale);
-    c.height = Math.round(img.height * scale);
-    const ctx = c.getContext('2d');
-    ctx.filter = 'grayscale(100%) contrast(155%) brightness(106%)';
-    ctx.drawImage(img, 0, 0, c.width, c.height);
-    return c.toDataURL('image/png');
-  } catch {
-    return '';
-  }
-}
-
 window.handleReceiptSelect = function (e) {
   const file = e?.target?.files?.[0];
   if (!file) { autoOpenAndScanReceipt = false; return; }
   const wasQuickScan = autoOpenAndScanReceipt;
   autoOpenAndScanReceipt = false;
 
-  // Immediately open reviewBox & show loading progress so the user never sees a blank idle form
   const revBox = document.getElementById('reviewBox');
   if (wasQuickScan && revBox && revBox.classList.contains('hidden')) {
     window.openManualEntry();
     document.getElementById('reviewBoxTitle').textContent = 'قراءة وصل / فاتورة';
     revBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
-  setReceiptOcrLoading(true, 'جاري تحميل صورة الوصل...', 'يتم تحسين وضوح الصورة قبل القراءة', 12);
+  setReceiptOcrLoading(true, 'جاري تحميل صورة الوصل...', 'يتم تجهيز التحليل متعدد الآليات', 8);
 
   const reader = new FileReader();
   reader.onerror = () => {
@@ -1927,25 +2238,20 @@ window.handleReceiptSelect = function (e) {
       showToast('تنسيق الصورة غير مدعوم');
     };
     img.onload = () => {
-      draftReceiptOcrSrc = buildPreprocessedOcrImage(img);
-
-      const maxW = 600;
-      const scale = img.width > maxW ? maxW / img.width : 1;
-      const c = document.createElement('canvas');
-      c.width = Math.round(img.width * scale);
-      c.height = Math.round(img.height * scale);
-      const ctx = c.getContext('2d');
-      ctx.drawImage(img, 0, 0, c.width, c.height);
-      const compressed = c.toDataURL('image/jpeg', 0.55);
-
+      draftReceiptRawImg = img;
+      draftReceiptRotation = 0;
+      ocrRetryCursor = 0;
+      lastUsedOcrStrategyId = '';
+      draftReceiptOcrSrc = renderOcrVariant(img, 0, 'contrast');
+      const compressed = renderCompressedReceiptPreview(img, 0);
       setReceiptDraftPreview(compressed);
 
       const curAmt = parseFloat(document.getElementById('revAmount')?.value || '0') || 0;
       if (wasQuickScan || curAmt <= 0) {
-        window.runReceiptOcr();
+        window.runReceiptOcr('auto');
       } else {
         setReceiptOcrLoading(false);
-        showToast('تم إرفاق صورة الوصل — اضغط "قراءة المبلغ (OCR)" لتحديث المبلغ');
+        showToast('تم إرفاق صورة الوصل — اضغط "قراءة مجدداً (آلية أخرى)" لاستخراج التفاصيل');
       }
     };
     img.src = reader.result;

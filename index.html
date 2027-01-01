@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=65" />
+  <link rel="stylesheet" href="./styles.css?v=66" />
 </head>
 <body>
   <div class="container">
@@ -229,11 +229,13 @@
             <input id="revReceiptInput" type="file" accept="image/*" style="display:none;" onchange="handleReceiptSelect(event)" />
           </label>
           <div id="revReceiptPreviewWrap" class="hidden" style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-            <img id="revReceiptPreviewImg" src="" alt="معاينة الوصل" style="width:36px; height:36px; object-fit:cover; border-radius:8px; border:1px solid var(--border-hover);" />
-            <button type="button" id="revReceiptOcrBtn" class="icon-btn" style="padding:4px 10px; font-size:0.74rem; border-color:rgba(16,185,129,0.4); color:var(--accent);" onclick="runReceiptOcr()">قراءة المبلغ (OCR)</button>
+            <img id="revReceiptPreviewImg" src="" alt="معاينة الوصل" style="width:40px; height:40px; object-fit:cover; border-radius:8px; border:1px solid var(--border-hover); cursor:pointer;" onclick="viewDraftReceipt()" title="تكبير معاينة الوصل" />
+            <button type="button" class="icon-btn" style="padding:4px 8px; font-size:0.72rem;" onclick="rotateReceiptDraft(90)" title="تدوير الصورة 90 درجة">↻ تدوير</button>
+            <button type="button" id="revReceiptOcrBtn" class="icon-btn" style="padding:4px 10px; font-size:0.74rem; border-color:rgba(16,185,129,0.4); color:var(--accent);" onclick="retryReceiptOcr()">قراءة مجدداً (آلية أخرى)</button>
             <button type="button" class="icon-btn" style="padding:4px 8px; font-size:0.72rem; color:var(--danger);" onclick="clearReceiptDraft()">إزالة</button>
           </div>
-          <span id="revReceiptOcrStatus" class="hidden" style="font-size:0.76rem; color:var(--muted);"></span>
+          <span id="revReceiptOcrStatus" class="hidden" style="font-size:0.76rem; color:var(--muted); width:100%;"></span>
+          <div id="revReceiptOcrCandidates" class="quick-amounts-row hidden" style="width:100%;"></div>
         </div>
         <div class="review-actions" style="justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
           <label class="toggle-inline">
@@ -732,7 +734,7 @@
 
   <canvas id="statementCanvas" style="display:none;"></canvas>
   <div class="toast" id="toast">تم الحفظ</div>
-  <script type="module" src="./firebase-cloud.js?v=65"></script>
-  <script src="./app.js?v=65"></script>
+  <script type="module" src="./firebase-cloud.js?v=66"></script>
+  <script src="./app.js?v=66"></script>
 </body>
 </html>

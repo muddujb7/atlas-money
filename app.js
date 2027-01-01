@@ -83,9 +83,7 @@ function loadState() {
 
 function saveState(skipSharedSync = false) {
   try {
-    if (typeof window.cloudIsSignedIn === 'function' && window.cloudIsSignedIn()) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
-    }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
   } catch {}
   if (typeof window.cloudSyncSave === 'function') {
     window.cloudSyncSave(appState);
@@ -120,36 +118,113 @@ window.__applySharedFundUpdate = function (shareId, data) {
   if (typeof window.renderAll === 'function') window.renderAll();
 };
 
-window.__applyCloudState = function (data) {
-  if (!data || !Array.isArray(data.funds) || !data.funds.length) return;
+function mergeById(cloudArr, localArr) {
+  const base = Array.isArray(cloudArr) ? [...cloudArr] : [];
+  const seen = new Set(base.map((x) => x && x.id).filter(Boolean));
+  let added = false;
+  for (const item of (Array.isArray(localArr) ? localArr : [])) {
+    if (item && item.id && !seen.has(item.id)) {
+      seen.add(item.id);
+      base.push(item);
+      added = true;
+    }
+  }
+  return { list: base, added };
+}
+
+window.__applyCloudState = function (data, mergeLocal = false) {
+  if (!data || !Array.isArray(data.funds) || !data.funds.length) return { mergedChanged: false };
+  const localSnap = appState || defaultState();
+  const mappedCloudFunds = data.funds.map((f) => ({
+    id: f.id,
+    name: f.name,
+    member: f.member || 'أنا',
+    budget: Number(f.budget) || 0,
+    payday: Number(f.payday) || 0,
+    salaryAmount: Number(f.salaryAmount) || 0,
+    autoAddSalary: !!f.autoAddSalary,
+    lastSalaryCycleKey: f.lastSalaryCycleKey || '',
+    isShared: !!f.isShared
+  }));
+
+  if (!mergeLocal) {
+    appState = {
+      activeFundId: data.activeFundId || mappedCloudFunds[0].id,
+      funds: mappedCloudFunds,
+      quickPins: Array.isArray(data.quickPins) ? data.quickPins : [],
+      transactions: Array.isArray(data.transactions) ? data.transactions : [],
+      archives: Array.isArray(data.archives) ? data.archives : [],
+      goals: Array.isArray(data.goals) ? data.goals : [],
+      bills: Array.isArray(data.bills) ? data.bills : [],
+      installments: Array.isArray(data.installments) ? data.installments : [],
+      notes: Array.isArray(data.notes) ? data.notes : [],
+      voiceDict: (data.voiceDict && typeof data.voiceDict === 'object') ? data.voiceDict : {},
+      catMemory: (data.catMemory && typeof data.catMemory === 'object') ? data.catMemory : {}
+    };
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch {}
+    if (typeof window.cloudWatchSharedFunds === 'function') {
+      window.cloudWatchSharedFunds(window.__getSharedFundIds());
+    }
+    if (typeof window.renderAll === 'function') window.renderAll();
+    return { mergedChanged: false };
+  }
+
+  const usedLocalFundIds = new Set([
+    ...(localSnap.transactions || []).map((x) => x.fundId),
+    ...(localSnap.notes || []).map((x) => x.fundId),
+    ...(localSnap.bills || []).map((x) => x.fundId),
+    ...(localSnap.goals || []).map((x) => x.fundId),
+    ...(localSnap.installments || []).map((x) => x.fundId),
+    ...(localSnap.archives || []).map((x) => x.fundId)
+  ]);
+  const localFundsToMerge = (localSnap.funds || []).filter((f) => f && (f.id !== 'f_work' || usedLocalFundIds.has('f_work')));
+  const mFunds = mergeById(mappedCloudFunds, localFundsToMerge);
+  const mQuick = mergeById(data.quickPins, localSnap.quickPins);
+  const mTx = mergeById(data.transactions, localSnap.transactions);
+  mTx.list.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
+  const mArch = mergeById(data.archives, localSnap.archives);
+  const mGoals = mergeById(data.goals, localSnap.goals);
+  const mBills = mergeById(data.bills, localSnap.bills);
+  const mInst = mergeById(data.installments, localSnap.installments);
+  const mNotes = mergeById(data.notes, localSnap.notes);
+
+  const cloudVoiceDict = (data.voiceDict && typeof data.voiceDict === 'object') ? data.voiceDict : {};
+  const localVoiceDict = (localSnap.voiceDict && typeof localSnap.voiceDict === 'object') ? localSnap.voiceDict : {};
+  const voiceDictChanged = Object.keys(localVoiceDict).some((k) => !Object.prototype.hasOwnProperty.call(cloudVoiceDict, k));
+
+  const cloudCatMem = (data.catMemory && typeof data.catMemory === 'object') ? data.catMemory : {};
+  const localCatMem = (localSnap.catMemory && typeof localSnap.catMemory === 'object') ? localSnap.catMemory : {};
+  const catMemChanged = Object.keys(localCatMem).some((k) => !Object.prototype.hasOwnProperty.call(cloudCatMem, k));
+
+  const mergedChanged = Boolean(
+    mFunds.added || mQuick.added || mTx.added || mArch.added ||
+    mGoals.added || mBills.added || mInst.added || mNotes.added ||
+    voiceDictChanged || catMemChanged
+  );
+
   appState = {
-    activeFundId: data.activeFundId || data.funds[0].id,
-    funds: data.funds.map((f) => ({
-      id: f.id,
-      name: f.name,
-      member: f.member || 'أنا',
-      budget: Number(f.budget) || 0,
-      payday: Number(f.payday) || 0,
-      salaryAmount: Number(f.salaryAmount) || 0,
-      autoAddSalary: !!f.autoAddSalary,
-      lastSalaryCycleKey: f.lastSalaryCycleKey || '',
-      isShared: !!f.isShared
-    })),
-    quickPins: Array.isArray(data.quickPins) ? data.quickPins : [],
-    transactions: Array.isArray(data.transactions) ? data.transactions : [],
-    archives: Array.isArray(data.archives) ? data.archives : [],
-    goals: Array.isArray(data.goals) ? data.goals : [],
-    bills: Array.isArray(data.bills) ? data.bills : [],
-    installments: Array.isArray(data.installments) ? data.installments : [],
-    notes: Array.isArray(data.notes) ? data.notes : [],
-    voiceDict: (data.voiceDict && typeof data.voiceDict === 'object') ? data.voiceDict : {},
-    catMemory: (data.catMemory && typeof data.catMemory === 'object') ? data.catMemory : {}
+    activeFundId: data.activeFundId || mFunds.list[0]?.id || 'f_home',
+    funds: mFunds.list,
+    quickPins: mQuick.list,
+    transactions: mTx.list,
+    archives: mArch.list,
+    goals: mGoals.list,
+    bills: mBills.list,
+    installments: mInst.list,
+    notes: mNotes.list,
+    voiceDict: { ...localVoiceDict, ...cloudVoiceDict },
+    catMemory: { ...localCatMem, ...cloudCatMem }
   };
+
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch {}
   if (typeof window.cloudWatchSharedFunds === 'function') {
     window.cloudWatchSharedFunds(window.__getSharedFundIds());
   }
   if (typeof window.renderAll === 'function') window.renderAll();
+  if (mergedChanged && typeof window.showToast === 'function') {
+    window.showToast('تم دمج معاملاتك المحلية مع حساب Google بنجاح');
+  }
+  return { mergedChanged };
 };
 
 function escapeHtml(s) {
@@ -4079,11 +4154,27 @@ try {
 } catch {}
 
 updateTtsMuteBtn();
+const whisperChkInit = document.getElementById('whisperBoostToggle');
+if (whisperChkInit) whisperChkInit.checked = !!whisperBoostMode;
 populateCategorySelects();
 window.renderAll();
 
 if ('serviceWorker' in navigator) {
+  let swReloading = false;
+  const hadController = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || swReloading) return;
+    swReloading = true;
+    window.location.reload();
+  });
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
+      try { reg.update(); } catch {}
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          try { reg.update(); } catch {}
+        }
+      });
+    }).catch(() => {});
   });
 }

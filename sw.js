@@ -1,5 +1,5 @@
-const CACHE_NAME = 'atlas-money-v57';
-const ASSETS = ['./', './index.html', './styles.css?v=57', './app.js?v=57', './firebase-cloud.js?v=57', './firebase-applet-config.json', './manifest.json', './icon.svg'];
+const CACHE_NAME = 'atlas-money-v58';
+const ASSETS = ['./', './index.html', './styles.css?v=58', './app.js?v=58', './firebase-cloud.js?v=58', './firebase-applet-config.json', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();
@@ -19,8 +19,12 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (url.origin !== self.location.origin) return;
 
+  const fetchReq = e.request.mode === 'navigate'
+    ? new Request(e.request, { cache: 'no-cache' })
+    : e.request;
+
   e.respondWith(
-    fetch(e.request)
+    fetch(fetchReq)
       .then((res) => {
         if (res.ok) {
           const copy = res.clone();

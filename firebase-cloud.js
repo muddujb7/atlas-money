@@ -271,6 +271,7 @@ async function initFirebase() {
       updateAuthUi(user);
       if (!user) return;
 
+      let needsInitialLocalMerge = true;
       const path = `wallets/${user.uid}`;
       unsubSnapshot = onSnapshot(
         doc(db, 'wallets', user.uid),
@@ -278,11 +279,19 @@ async function initFirebase() {
           if (snap.exists()) {
             const data = snap.data();
             if (data.updatedAt && data.updatedAt === lastWrittenIso) return;
+            const shouldMerge = needsInitialLocalMerge;
+            needsInitialLocalMerge = false;
             if (typeof window.__applyCloudState === 'function') {
-              window.__applyCloudState(data);
+              const res = window.__applyCloudState(data, shouldMerge);
+              if (shouldMerge && res?.mergedChanged && typeof window.__getAppStateSnapshot === 'function') {
+                writeWalletToCloud(user, window.__getAppStateSnapshot());
+              }
             }
-          } else if (typeof window.__getAppStateSnapshot === 'function') {
-            writeWalletToCloud(user, window.__getAppStateSnapshot());
+          } else {
+            needsInitialLocalMerge = false;
+            if (typeof window.__getAppStateSnapshot === 'function') {
+              writeWalletToCloud(user, window.__getAppStateSnapshot());
+            }
           }
           if (typeof window.__getSharedFundIds === 'function') {
             watchSharedFunds(window.__getSharedFundIds());

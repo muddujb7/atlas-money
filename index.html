@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=49" />
+  <link rel="stylesheet" href="./styles.css?v=50" />
 </head>
 <body>
   <div class="container">
@@ -51,6 +51,9 @@
           <div class="balance-amount" id="balanceDisplay">0 د.ع</div>
         </div>
         <div class="hero-actions">
+          <button class="hero-icon-btn" id="minimalToggleBtn" onclick="toggleMinimalMode()" title="الوضع البسيط (تركيز سريع)" aria-label="الوضع البسيط">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"></rect><line x1="7" y1="12" x2="17" y2="12"></line></svg>
+          </button>
           <button class="hero-icon-btn" id="privacyToggleBtn" onclick="togglePrivacyMode()" title="إخفاء / إظهار الأرصدة" aria-label="إخفاء الأرصدة">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
           </button>
@@ -690,7 +693,7 @@
 
   <canvas id="statementCanvas" style="display:none;"></canvas>
   <div class="toast" id="toast">تم الحفظ</div>
-  <script type="module" src="./firebase-cloud.js?v=49"></script>
-  <script src="./app.js?v=49"></script>
+  <script type="module" src="./firebase-cloud.js?v=50"></script>
+  <script src="./app.js?v=50"></script>
 </body>
 </html>

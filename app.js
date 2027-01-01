@@ -3364,6 +3364,29 @@ function renderCycleReport() {
   const topCat = Object.entries(byCat).sort((a, b) => b[1] - a[1])[0];
   const topCatPct = topCat && sum.expense > 0 ? Math.round((topCat[1] / sum.expense) * 100) : 0;
 
+  const top3 = [...exps].sort((a, b) => b.amount - a.amount).slice(0, 3);
+  const denom = sum.income > 0 ? sum.income : sum.expense;
+  const denomLabel = sum.income > 0 ? 'من الدخل' : 'من المصاريف';
+  const top3Html = top3.length ? `
+    <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border);">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <strong style="font-size:0.84rem;">أعلى 3 مصاريف بالدورة</strong>
+        <button type="button" class="icon-btn" style="padding:3px 9px; font-size:0.74rem;" onclick="copyTop3Report()">نسخ التقرير</button>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:6px;">
+        ${top3.map((t, idx) => {
+          const sharePct = denom > 0 ? Math.round((t.amount / denom) * 100) : 0;
+          return `
+            <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 10px; border-radius:10px; background:var(--surface-elevated); border:1px solid var(--border); font-size:0.8rem;">
+              <span><strong>${idx + 1}.</strong> ${escapeHtml(t.desc)} <small style="color:var(--muted);">(${escapeHtml(t.category)})</small></span>
+              <span><strong>${formatIQD(t.amount)}</strong> <small style="color:var(--muted);">· ${sharePct}% ${denomLabel}</small></span>
+            </div>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  ` : '';
+
   box.innerHTML = `
     <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(145px, 1fr)); gap:8px;">
       <div class="stat-box"><span>نسبة التوفير</span><strong style="color:${savingsRate >= 0 ? 'var(--accent)' : 'var(--danger)'}">${savingsRate}%</strong></div>
@@ -3371,8 +3394,37 @@ function renderCycleReport() {
       <div class="stat-box"><span>أكثر يوم صرفاً</span><strong>${topDay ? `${escapeHtml(topDay[0])} · ${formatIQD(topDay[1])}` : '—'}</strong></div>
       <div class="stat-box"><span>عدد المعاملات</span><strong>${sum.list.length}</strong></div>
     </div>
+    ${top3Html}
   `;
 }
+
+window.copyTop3Report = function () {
+  const fund = getActiveFund();
+  const sum = computeFundSummary(fund.id);
+  const top3 = sum.list.filter((t) => t.type === 'expense').sort((a, b) => b.amount - a.amount).slice(0, 3);
+  if (!top3.length) { showToast('لا توجد مصاريف لنسخها'); return; }
+  const denom = sum.income > 0 ? sum.income : sum.expense;
+  const lines = [
+    `تقرير أعلى 3 مصاريف — ${fund.name}:`,
+    ...top3.map((t, i) => `${i + 1}. ${t.desc}: ${formatIQD(t.amount)} (${denom > 0 ? Math.round((t.amount / denom) * 100) : 0}%)`),
+    `إجمالي المصاريف: ${formatIQD(sum.expense)}`
+  ];
+  const txt = lines.join('\n');
+  if (navigator?.clipboard?.writeText) {
+    navigator.clipboard.writeText(txt).then(() => showToast('تم نسخ تقرير أعلى 3 مصاريف')).catch(() => showToast(txt));
+  } else {
+    showToast('تم تجهيز التقرير');
+  }
+};
+
+window.toggleMinimalMode = function () {
+  document.body.classList.toggle('minimal-mode');
+  const isMin = document.body.classList.contains('minimal-mode');
+  try { localStorage.setItem('mahfaztak_minimal', isMin ? '1' : '0'); } catch {}
+  if (isMin && typeof window.setTabByName === 'function') window.setTabByName('tx');
+  triggerHaptic(8);
+  showToast(isMin ? 'تم تفعيل الوضع البسيط (آخر 3 معاملات)' : 'تم إرجاع الواجهة الكاملة');
+};
 
 window.togglePrivacyMode = function () {
   document.body.classList.toggle('privacy-mode');
@@ -3391,6 +3443,9 @@ window.togglePrivacyMode = function () {
 try {
   if (localStorage.getItem('mahfaztak_privacy') === '1') {
     document.body.classList.add('privacy-mode');
+  }
+  if (localStorage.getItem('mahfaztak_minimal') === '1') {
+    document.body.classList.add('minimal-mode');
   }
 } catch {}
 

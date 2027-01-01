@@ -4,18 +4,18 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
   <title>أطلس | تتبّع المصاريف والديون</title>
-  <meta name="description" content="أطلس يجمع مصاريفك ودخلك وديونك في مكان واحد، بالعربية أولاً — مع إدخال صوتي ذكي يفهم اللهجة العراقية، صناديق متعددة العملات، وإحصائيات أسبوعية." />
+  <meta name="description" content="أطلس يجمع مصاريفك ودخلك وديونك بالدينار العراقي في مكان واحد، مع إدخال صوتي ذكي يفهم اللهجة العراقية، صناديق متعددة، وإحصائيات أسبوعية." />
   <meta name="robots" content="index, follow" />
   <meta name="theme-color" content="#0a0f1a" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="أطلس | تتبّع المصاريف والديون" />
-  <meta property="og:description" content="سجّل مصاريفك بالصوت أو بضغطة زر، تابع الديون، وشارك القوائم بعملات متعددة." />
+  <meta property="og:description" content="سجّل مصاريفك بالصوت أو بضغطة زر بالدينار العراقي، تابع الديون، وشارك القوائم." />
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230a0f1a'/%3E%3Crect x='3' y='3' width='58' height='58' rx='14' fill='none' stroke='%2310b981' stroke-width='2.5'/%3E%3Ccircle cx='32' cy='32' r='15' fill='none' stroke='%2310b981' stroke-width='2.5'/%3E%3Cpath d='M17 32 H47 M32 17 A18 18 0 0 1 32 47 M32 17 A18 18 0 0 0 32 47' fill='none' stroke='%2310b981' stroke-width='2'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=1" />
+  <link rel="stylesheet" href="./styles.css?v=2" />
 </head>
 <body>
   <div class="container">
@@ -24,12 +24,13 @@
         <div class="brand-logo" aria-hidden="true">🌐</div>
         <div>
           <h1>أطلس <span class="emerald-accent">المالي</span></h1>
-          <p>تتبّع المصاريف والدخل والديون · بالعربية أولاً</p>
+          <p>تتبّع المصاريف والدخل والديون · بالدينار العراقي</p>
         </div>
       </div>
       <div class="header-actions">
         <select id="activeFundSelect" class="glass-select" onchange="switchFund(this.value)" aria-label="اختر الصندوق"></select>
         <button class="icon-btn" onclick="openModal('newFundModal')" title="إضافة صندوق جديد">+ صندوق</button>
+        <button class="icon-btn" onclick="openTransferModal()" title="تحويل بين الصناديق">⇄ تحويل</button>
         <button class="icon-btn" onclick="shareActiveFund()" title="مشاركة القائمة">🔗 مشاركة</button>
         <button class="icon-btn" id="themeToggleBtn" onclick="toggleTheme()">☀️ فاتح</button>
       </div>
@@ -42,8 +43,23 @@
           <span class="label-muted" id="fundSubtitle">رصيد الصندوق الحالي</span>
           <div class="balance-amount" id="balanceDisplay">0 د.ع</div>
         </div>
-        <button class="glass-pill" onclick="openBalanceMatch()">⚖️ مطابقة الرصيد</button>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="glass-pill" onclick="copyWhatsAppSummary()" title="نسخ ملخص جاهز للواتساب">💬 ملخص واتساب</button>
+          <button class="glass-pill" onclick="openBalanceMatch()">⚖️ مطابقة الرصيد</button>
+        </div>
       </div>
+
+      <!-- Monthly Budget Progress -->
+      <div class="budget-wrap" id="budgetWrap">
+        <div class="budget-head">
+          <span id="budgetLabel">سقف الميزانية الشهرية: غير محدد</span>
+          <button class="link-btn" onclick="openBudgetModal()">⚙️ ضبط السقف</button>
+        </div>
+        <div class="bar-track hidden" id="budgetTrack">
+          <div class="bar-fill" id="budgetFill" style="width:0%"></div>
+        </div>
+      </div>
+
       <div class="summary-stats">
         <div class="stat-box income">
           <span>الدخل</span>
@@ -77,12 +93,16 @@
       </div>
       <div class="voice-status hidden" id="voiceStatus">🎙️ جاري الاستماع... تكلّم الآن (مثلاً: شاورما بأربعة آلاف)</div>
 
-      <!-- Review Before Save Box -->
+      <!-- Quick Recurring Templates -->
+      <div class="quick-pins-row" id="quickPinsRow"></div>
+
+      <!-- Review / Edit Box -->
       <div class="review-box hidden" id="reviewBox">
         <div class="review-head">
-          <strong>مراجعة المعاملة قبل الحفظ</strong>
+          <strong id="reviewBoxTitle">مراجعة المعاملة قبل الحفظ</strong>
           <button class="icon-btn" onclick="closeReviewBox()">✕</button>
         </div>
+        <input id="revEditId" type="hidden" />
         <div class="review-grid">
           <div>
             <label>النوع</label>
@@ -94,7 +114,7 @@
             </select>
           </div>
           <div>
-            <label>المبلغ</label>
+            <label>المبلغ (د.ع)</label>
             <input id="revAmount" type="number" min="0" step="any" class="field-input" />
           </div>
           <div>
@@ -115,7 +135,11 @@
           </div>
         </div>
         <input id="revNote" type="text" class="field-input" placeholder="ملاحظة إضافية (اختياري)..." style="margin-top:8px;" />
-        <div class="review-actions">
+        <div class="review-actions" style="justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <label class="toggle-inline">
+            <input type="checkbox" id="revPinQuick" />
+            <span>📌 تثبيت كزر مصروف سريع متكرر</span>
+          </label>
           <button class="primary-btn" onclick="saveReviewedEntry()">✓ حفظ المعاملة</button>
         </div>
       </div>
@@ -178,19 +202,46 @@
   <div class="modal hidden" id="newFundModal" onclick="if(event.target===this) closeModal('newFundModal')">
     <div class="modal-box">
       <div class="modal-head">
-        <h3>إنشاء صندوق / قائمة جديدة</h3>
+        <h3>إنشاء صندوق جديد (د.ع)</h3>
         <button class="icon-btn" onclick="closeModal('newFundModal')">✕</button>
       </div>
       <div style="display:flex; flex-direction:column; gap:10px;">
         <input id="newFundName" type="text" class="field-input" placeholder="اسم الصندوق (مثال: مصاريف البيت، السفر، العمل)" />
-        <select id="newFundCurrency" class="field-input">
-          <option value="IQD">دينار عراقي (د.ع)</option>
-          <option value="USD">دولار أمريكي ($)</option>
-          <option value="EUR">يورو (€)</option>
-          <option value="SAR">ريال سعودي (ر.س)</option>
-        </select>
+        <input id="newFundBudget" type="number" min="0" step="any" class="field-input" placeholder="سقف الميزانية الشهرية بالدينار (اختياري)" />
         <input id="newFundMember" type="text" class="field-input" placeholder="اسمك في القائمة المشتركة (اختياري)" />
         <button class="primary-btn" onclick="createFund()">إنشاء الصندوق</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Budget Modal -->
+  <div class="modal hidden" id="budgetModal" onclick="if(event.target===this) closeModal('budgetModal')">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>⚙️ ضبط سقف الميزانية الشهرية</h3>
+        <button class="icon-btn" onclick="closeModal('budgetModal')">✕</button>
+      </div>
+      <p style="font-size:0.84rem; color:var(--muted); margin-bottom:10px;">أدخل سقف الصرف الشهري بالدينار العراقي (اتركه 0 لإلغاء التنبيه):</p>
+      <input id="budgetInput" type="number" min="0" step="any" class="field-input" placeholder="مثال: 600000" style="margin-bottom:12px;" />
+      <button class="primary-btn" style="width:100%;" onclick="saveBudget()">حفظ الميزانية</button>
+    </div>
+  </div>
+
+  <!-- Transfer Between Funds Modal (IQD Only) -->
+  <div class="modal hidden" id="transferModal" onclick="if(event.target===this) closeModal('transferModal')">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>⇄ تحويل مبلغ بين الصناديق</h3>
+        <button class="icon-btn" onclick="closeModal('transferModal')">✕</button>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <label class="label-muted">من صندوق:</label>
+        <select id="trFromFund" class="field-input"></select>
+        <label class="label-muted">إلى صندوق:</label>
+        <select id="trToFund" class="field-input"></select>
+        <label class="label-muted">المبلغ (د.ع):</label>
+        <input id="trAmount" type="number" min="0" step="any" class="field-input" placeholder="مثال: 100000" />
+        <button class="primary-btn" onclick="confirmTransfer()">تنفيذ التحويل</button>
       </div>
     </div>
   </div>
@@ -224,6 +275,6 @@
   </div>
 
   <div class="toast" id="toast">تم الحفظ ✓</div>
-  <script src="./app.js?v=1"></script>
+  <script src="./app.js?v=2"></script>
 </body>
 </html>

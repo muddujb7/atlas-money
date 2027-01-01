@@ -1,13 +1,6 @@
 'use strict';
 
-const STORAGE_KEY = 'atlas_money_v1';
-
-const CURRENCY_SYMBOLS = {
-  IQD: 'د.ع',
-  USD: '$',
-  EUR: '€',
-  SAR: 'ر.س'
-};
+const STORAGE_KEY = 'atlas_money_v2';
 
 const CATEGORIES = [
   'طعام ومشروبات',
@@ -22,7 +15,6 @@ const CATEGORIES = [
 ];
 
 let appState = loadState();
-let currentTab = 'tx';
 let recognition = null;
 let isListening = false;
 
@@ -30,19 +22,27 @@ function defaultState() {
   return {
     activeFundId: 'f_home',
     funds: [
-      { id: 'f_home', name: 'مصاريف البيت', currency: 'IQD', member: 'أنا' },
-      { id: 'f_work', name: 'العمل', currency: 'USD', member: 'أنا' }
+      { id: 'f_home', name: 'مصاريف البيت', member: 'أنا', budget: 0 },
+      { id: 'f_work', name: 'العمل', member: 'أنا', budget: 0 }
     ],
+    quickPins: [],
     transactions: []
   };
 }
 
 function loadState() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('atlas_money_v1');
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed.funds) && parsed.funds.length) return parsed;
+      if (Array.isArray(parsed.funds) && parsed.funds.length) {
+        return {
+          activeFundId: parsed.activeFundId || parsed.funds[0].id,
+          funds: parsed.funds.map((f) => ({ id: f.id, name: f.name, member: f.member || 'أنا', budget: Number(f.budget) || 0 })),
+          quickPins: Array.isArray(parsed.quickPins) ? parsed.quickPins : [],
+          transactions: Array.isArray(parsed.transactions) ? parsed.transactions : []
+        };
+      }
     }
   } catch {}
   return defaultState();
@@ -62,6 +62,27 @@ function escapeHtml(s) {
     .replace(/"/g, '&quot;');
 }
 
+async function copyTextSafe(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
 function showToast(msg) {
   const el = document.getElementById('toast');
   if (!el) return;
@@ -74,13 +95,12 @@ function getActiveFund() {
   return appState.funds.find((f) => f.id === appState.activeFundId) || appState.funds[0];
 }
 
-function formatMoney(num, currencyCode) {
-  const sym = CURRENCY_SYMBOLS[currencyCode] || currencyCode;
+function formatIQD(num) {
   const val = Number(num) || 0;
-  return `${val.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${sym}`;
+  return `${val.toLocaleString('en-US', { maximumFractionDigits: 2 })} د.ع`;
 }
 
-// --- IRAQI & ARABIC SMART VOICE/TEXT PARSER ---
+// --- IRAQI & ARABIC SMART VOICE/TEXT PARSER (IQD) ---
 function normalizeArabic(s) {
   return String(s ?? '')
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
@@ -97,13 +117,15 @@ const WORD_NUMS = {
   'سبعه': 7, 'سبع': 7, 'ثمانيه': 8, 'ثمان': 8, 'تسعه': 9, 'تسع': 9,
   'عشره': 10, 'عشر': 10, 'احدعش': 11, 'اثنعش': 12, 'خمستعش': 15, 'خمسطعش': 15,
   'عشرين': 20, 'ثلاثين': 30, 'اربعين': 40, 'خمسين': 50, 'ستين': 60,
-  'سبعين': 70, 'ثمانين': 80, 'تسعين': 90, 'ميه': 100, 'مائه': 100, 'ميتين': 200
+  'سبعين': 70, 'ثمانين': 80, 'تسعين': 90,
+  'ميه': 100, 'مائه': 100, 'ميتين': 200, 'مئتين': 200,
+  'ثلاثميه': 300, 'اربعميه': 400, 'خمسميه': 500, 'ستميه': 600,
+  'سبعميه': 700, 'ثمنميه': 800, 'تسعميه': 900
 };
 
 function extractAmountFromText(raw) {
   const norm = normalizeArabic(raw).toLowerCase();
 
-  // Special Iraqi fractions
   if (/مليون\s+ونص/.test(norm)) return 1500000;
   if (/نص\s+مليون/.test(norm)) return 500000;
   if (/ربع\s+مليون/.test(norm)) return 250000;
@@ -113,7 +135,6 @@ function extractAmountFromText(raw) {
     return 1000000;
   }
 
-  // Numeric + الف / الاف / k (avoid \b on Arabic chars)
   const numK = norm.match(/(\d+(?:[.,]\d+)?)\s*(?:الف|الاف|k)(?:\s|$)/);
   if (numK) {
     const base = parseFloat(numK[1].replace(',', '.'));
@@ -121,7 +142,6 @@ function extractAmountFromText(raw) {
     return base * 1000 + half;
   }
 
-  // Spoken word + الف (e.g. "بأربعة آلاف", "عشرين الف", "خمسة وعشرين الف")
   if (/الفين/.test(norm)) return 2000;
   const wordMatches = norm.match(/(?:^|\s|ب)([ا-ي]+)(?:\s+و\s*([ا-ي]+))?\s*(?:الف|الاف)(?:\s|$)/);
   if (wordMatches) {
@@ -132,14 +152,12 @@ function extractAmountFromText(raw) {
   }
   if (/(?:^|\s)الف(?:\s|$)/.test(norm)) return /ونص/.test(norm) ? 1500 : 1000;
 
-  // Plain numbers
   const plainNum = norm.match(/(\d+(?:[.,]\d+)?)/);
   if (plainNum) return parseFloat(plainNum[1].replace(',', '.'));
 
-  // Standalone spoken word (e.g. "بعشرة" / "بخمسة")
   for (const [w, val] of Object.entries(WORD_NUMS)) {
     if (new RegExp(`(?:^|\\s|ب)${w}(?:\\s|$)`).test(norm)) {
-      return val <= 100 ? val * 1000 : val;
+      return val * 1000;
     }
   }
   return 0;
@@ -153,7 +171,7 @@ function suggestCategory(desc, type) {
   if (/بنزين|تكسي|تاكسي|كيا|نقل|سياره|كراج|غسل|صيانه|fuel|taxi|uber/.test(n)) return 'نقل ومواصلات';
   if (/كارت|رصيد|اسيا|زين|كورك|انترنت|نت|كهرباء|مولده|ايجار|ماء|فاتوره/.test(n)) return 'فواتير واشتراكات';
   if (/دواء|صيدليه|دكتور|عياده|مستشفى|تحليل|علاج/.test(n)) return 'صحة وعلاج';
-  if (/سفر|فندق|تذكره|سينما|ملعب|كوفي/.test(n)) return 'سفر وترفيه';
+  if (/سفر|فندق|تذكره|سينما|ملعب/.test(n)) return 'سفر وترفيه';
   if (/ملابس|حذاء|عطر|حلاقه|تسوق|مول|هاتف|موبايل/.test(n)) return 'تسوق وشخصي';
   return 'أخرى';
 }
@@ -169,20 +187,18 @@ function parseSmartSentence(rawText) {
 
   const amount = extractAmountFromText(raw);
 
-  // Extract person for debts
   let person = '';
   if (type === 'lent' || type === 'borrowed') {
     const pMatch = norm.match(/(?:تداينت\s+من|اقترضت\s+من|استلفت\s+من|قرضت|داينت|سلفت)\s+([^\d\s]+)/);
-    if (pMatch && !WORD_NUMS[pMatch[1]] && !['الف', 'الاف', 'مليون', 'دينار', 'دولار'].includes(pMatch[1])) {
+    if (pMatch && !WORD_NUMS[pMatch[1]] && !['الف', 'الاف', 'مليون', 'دينار'].includes(pMatch[1])) {
       person = pMatch[1].trim();
     }
   }
 
-  // Clean description by removing amount tokens
   const amountWords = Object.keys(WORD_NUMS).map((w) => `ب?${w}`).join('|');
   let desc = normalizeArabic(raw)
-    .replace(/\d+(?:[.,]\d+)?\s*(?:الف|الاف|مليون|دينار|دولار|k)?/gi, '')
-    .replace(new RegExp(`(?:^|\\s)(?:${amountWords}|الاف|الف|الفين|ونص|ربع|نص|مليون|دينار|دولار)(?=\\s|$)`, 'gi'), ' ')
+    .replace(/\d+(?:[.,]\d+)?\s*(?:الف|الاف|مليون|دينار|د\.ع|k)?/gi, '')
+    .replace(new RegExp(`(?:^|\\s)(?:${amountWords}|الاف|الف|الفين|ونص|ربع|نص|مليون|دينار|ب)(?=\\s|$)`, 'gi'), ' ')
     .replace(/\s+/g, ' ')
     .trim();
   if (!desc) desc = type === 'income' ? 'دخل جديد' : (type === 'expense' ? 'مصروف' : (person ? `دين (${person})` : 'دين'));
@@ -221,9 +237,7 @@ window.toggleVoiceInput = function () {
       window.parseAndReview();
     }
   };
-  recognition.onerror = () => {
-    showToast('تعذر التقاط الصوت — تأكد من إذن الميكروفون');
-  };
+  recognition.onerror = () => showToast('تعذر التقاط الصوت — تأكد من إذن الميكروفون');
   recognition.onend = () => {
     isListening = false;
     btn.classList.remove('listening');
@@ -233,7 +247,7 @@ window.toggleVoiceInput = function () {
   recognition.start();
 };
 
-// --- REVIEW & SAVE ---
+// --- REVIEW, EDIT & SAVE ---
 function populateCategorySelects() {
   const revCat = document.getElementById('revCat');
   const filterCat = document.getElementById('txCatFilter');
@@ -257,6 +271,8 @@ window.parseAndReview = function () {
     return;
   }
   const parsed = parseSmartSentence(raw);
+  document.getElementById('revEditId').value = '';
+  document.getElementById('reviewBoxTitle').textContent = 'مراجعة المعاملة قبل الحفظ';
   document.getElementById('revType').value = parsed.type;
   document.getElementById('revAmount').value = parsed.amount || '';
   document.getElementById('revDesc').value = parsed.desc;
@@ -264,11 +280,14 @@ window.parseAndReview = function () {
   document.getElementById('revPerson').value = parsed.person || '';
   document.getElementById('revTags').value = '';
   document.getElementById('revNote').value = '';
+  document.getElementById('revPinQuick').checked = false;
   window.toggleReviewPerson();
   document.getElementById('reviewBox').classList.remove('hidden');
 };
 
 window.openManualEntry = function () {
+  document.getElementById('revEditId').value = '';
+  document.getElementById('reviewBoxTitle').textContent = 'إضافة معاملة جديدة';
   document.getElementById('revType').value = 'expense';
   document.getElementById('revAmount').value = '';
   document.getElementById('revDesc').value = '';
@@ -276,8 +295,27 @@ window.openManualEntry = function () {
   document.getElementById('revPerson').value = '';
   document.getElementById('revTags').value = '';
   document.getElementById('revNote').value = '';
+  document.getElementById('revPinQuick').checked = false;
   window.toggleReviewPerson();
   document.getElementById('reviewBox').classList.remove('hidden');
+};
+
+window.editTx = function (id) {
+  const tx = appState.transactions.find((t) => t.id === id);
+  if (!tx) return;
+  document.getElementById('revEditId').value = tx.id;
+  document.getElementById('reviewBoxTitle').textContent = 'تعديل المعاملة';
+  document.getElementById('revType').value = tx.type;
+  document.getElementById('revAmount').value = tx.amount;
+  document.getElementById('revDesc').value = tx.desc;
+  document.getElementById('revCat').value = tx.category;
+  document.getElementById('revPerson').value = tx.person || '';
+  document.getElementById('revTags').value = (tx.tags || []).join(' ');
+  document.getElementById('revNote').value = tx.note || '';
+  document.getElementById('revPinQuick').checked = false;
+  window.toggleReviewPerson();
+  document.getElementById('reviewBox').classList.remove('hidden');
+  document.getElementById('reviewBox').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 };
 
 window.closeReviewBox = function () {
@@ -286,6 +324,7 @@ window.closeReviewBox = function () {
 
 window.saveReviewedEntry = function () {
   const fund = getActiveFund();
+  const editId = document.getElementById('revEditId').value;
   const type = document.getElementById('revType').value;
   const amount = parseFloat(document.getElementById('revAmount').value);
   const desc = document.getElementById('revDesc').value.trim() || 'معاملة';
@@ -294,32 +333,46 @@ window.saveReviewedEntry = function () {
   const tagsRaw = document.getElementById('revTags').value.trim();
   const tags = tagsRaw ? tagsRaw.split(/\s+/).map((t) => (t.startsWith('#') ? t : `#${t}`)) : [];
   const note = document.getElementById('revNote').value.trim();
+  const pinQuick = document.getElementById('revPinQuick').checked;
 
   if (!amount || amount <= 0) {
     showToast('أدخل مبلغاً صحيحاً');
     return;
   }
 
-  appState.transactions.unshift({
-    id: 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
-    fundId: fund.id,
-    type,
-    amount,
-    paidAmount: 0,
-    desc,
-    category,
-    person,
-    tags,
-    note,
-    addedBy: fund.member || 'أنا',
-    createdAt: new Date().toISOString()
-  });
+  if (editId) {
+    const existing = appState.transactions.find((t) => t.id === editId);
+    if (existing) {
+      Object.assign(existing, { type, amount, desc, category, person, tags, note });
+    }
+  } else {
+    appState.transactions.unshift({
+      id: 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+      fundId: fund.id,
+      type,
+      amount,
+      paidAmount: 0,
+      desc,
+      category,
+      person,
+      tags,
+      note,
+      addedBy: fund.member || 'أنا',
+      createdAt: new Date().toISOString()
+    });
+  }
+
+  if (pinQuick) {
+    if (!appState.quickPins.some((q) => q.desc === desc && q.amount === amount)) {
+      appState.quickPins.push({ id: 'qp_' + Date.now(), type, amount, desc, category });
+    }
+  }
 
   saveState();
   document.getElementById('smartTextInput').value = '';
   window.closeReviewBox();
   renderAll();
-  showToast('تم حفظ المعاملة ✓');
+  showToast(editId ? 'تم تحديث المعاملة ✓' : 'تم حفظ المعاملة ✓');
 };
 
 window.deleteTx = function (id) {
@@ -329,20 +382,148 @@ window.deleteTx = function (id) {
   showToast('تم الحذف');
 };
 
+// --- QUICK RECURRING PINS ---
+window.triggerQuickPin = function (id) {
+  const qp = appState.quickPins.find((q) => q.id === id);
+  if (!qp) return;
+  const fund = getActiveFund();
+  appState.transactions.unshift({
+    id: 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+    fundId: fund.id,
+    type: qp.type,
+    amount: qp.amount,
+    paidAmount: 0,
+    desc: qp.desc,
+    category: qp.category,
+    person: '',
+    tags: ['#متكرر'],
+    note: '',
+    addedBy: fund.member || 'أنا',
+    createdAt: new Date().toISOString()
+  });
+  saveState();
+  renderAll();
+  showToast(`تم تسجيل "${qp.desc}" (${formatIQD(qp.amount)}) ✓`);
+};
+
+window.removeQuickPin = function (id, evt) {
+  if (evt) evt.stopPropagation();
+  appState.quickPins = appState.quickPins.filter((q) => q.id !== id);
+  saveState();
+  renderQuickPins();
+};
+
+function renderQuickPins() {
+  const row = document.getElementById('quickPinsRow');
+  if (!row) return;
+  if (!appState.quickPins.length) {
+    row.innerHTML = '';
+    return;
+  }
+  row.innerHTML = appState.quickPins.map((q) => `
+    <button class="quick-pin-btn" onclick="triggerQuickPin('${escapeHtml(q.id)}')" title="تسجيل بضغطة واحدة">
+      <span>📌 ${escapeHtml(q.desc)} (${formatIQD(q.amount)})</span>
+      <span class="unpin-x" onclick="removeQuickPin('${escapeHtml(q.id)}', event)" title="إزالة">×</span>
+    </button>
+  `).join('');
+}
+
+// --- BUDGET, TRANSFERS & WHATSAPP SUMMARY ---
+window.openBudgetModal = function () {
+  const fund = getActiveFund();
+  document.getElementById('budgetInput').value = fund.budget || '';
+  window.openModal('budgetModal');
+};
+
+window.saveBudget = function () {
+  const fund = getActiveFund();
+  fund.budget = Math.max(0, parseFloat(document.getElementById('budgetInput').value) || 0);
+  saveState();
+  window.closeModal('budgetModal');
+  renderAll();
+  showToast('تم حفظ سقف الميزانية ✓');
+};
+
+window.openTransferModal = function () {
+  if (appState.funds.length < 2) {
+    showToast('أضف صندوقاً ثانياً أولاً للتحويل بين الصناديق');
+    return;
+  }
+  const opts = appState.funds.map((f) => `<option value="${escapeHtml(f.id)}">${escapeHtml(f.name)}</option>`).join('');
+  document.getElementById('trFromFund').innerHTML = opts;
+  document.getElementById('trToFund').innerHTML = opts;
+  document.getElementById('trFromFund').value = appState.activeFundId;
+  const other = appState.funds.find((f) => f.id !== appState.activeFundId);
+  if (other) document.getElementById('trToFund').value = other.id;
+  document.getElementById('trAmount').value = '';
+  window.openModal('transferModal');
+};
+
+window.confirmTransfer = function () {
+  const fromId = document.getElementById('trFromFund').value;
+  const toId = document.getElementById('trToFund').value;
+  const amount = parseFloat(document.getElementById('trAmount').value);
+  if (fromId === toId) { showToast('اختر صندوقين مختلفين'); return; }
+  if (!amount || amount <= 0) { showToast('أدخل مبلغاً صحيحاً'); return; }
+  const fromFund = appState.funds.find((f) => f.id === fromId);
+  const toFund = appState.funds.find((f) => f.id === toId);
+  const nowIso = new Date().toISOString();
+  appState.transactions.unshift(
+    {
+      id: 'tx_' + Date.now() + '_1', fundId: fromId, type: 'expense', amount, paidAmount: 0,
+      desc: `تحويل إلى ${toFund?.name || 'صندوق'}`, category: 'ديون وتسويات', person: '', tags: ['#تحويل'],
+      note: '', addedBy: fromFund?.member || 'أنا', createdAt: nowIso
+    },
+    {
+      id: 'tx_' + Date.now() + '_2', fundId: toId, type: 'income', amount, paidAmount: 0,
+      desc: `تحويل من ${fromFund?.name || 'صندوق'}`, category: 'ديون وتسويات', person: '', tags: ['#تحويل'],
+      note: '', addedBy: toFund?.member || 'أنا', createdAt: nowIso
+    }
+  );
+  saveState();
+  window.closeModal('transferModal');
+  renderAll();
+  showToast('تم التحويل بين الصناديق ✓');
+};
+
+window.copyWhatsAppSummary = async function () {
+  const fund = getActiveFund();
+  const sum = computeFundSummary(fund.id);
+  const weekAgo = Date.now() - 7 * 24 * 3600 * 1000;
+  const weekExp = sum.list.filter((t) => t.type === 'expense' && new Date(t.createdAt).getTime() >= weekAgo).reduce((s, t) => s + t.amount, 0);
+  const activeDebts = sum.list.filter((t) => (t.type === 'lent' || t.type === 'borrowed') && t.amount > (t.paidAmount || 0));
+
+  let lines = [
+    `📊 *ملخص صندوق: ${fund.name}*`,
+    `💰 الرصيد الحالي: *${formatIQD(sum.balance)}*`,
+    `📈 الدخل: ${formatIQD(sum.income)}`,
+    `📉 مصاريف آخر 7 أيام: ${formatIQD(weekExp)}`,
+    `🤝 لك (ديون): ${formatIQD(sum.lent)} | عليك: ${formatIQD(sum.borrowed)}`
+  ];
+  if (activeDebts.length) {
+    lines.push('', '📋 *الديون المفتوحة:*');
+    for (const d of activeDebts.slice(0, 6)) {
+      const rem = d.amount - (d.paidAmount || 0);
+      lines.push(`• ${d.type === 'lent' ? 'أقرضت' : 'اقترضت من'} ${d.person || d.desc}: ${formatIQD(rem)}`);
+    }
+  }
+  await copyTextSafe(lines.join('\n'));
+  showToast('تم نسخ ملخص الواتساب 💬');
+};
+
 // --- DEBTS & PARTIAL PAYMENTS ---
 window.openPayDebt = function (id) {
   const tx = appState.transactions.find((t) => t.id === id);
   if (!tx) return;
-  const fund = getActiveFund();
   const remaining = Math.max(0, tx.amount - (tx.paidAmount || 0));
   document.getElementById('payDebtId').value = id;
-  document.getElementById('payDebtInfo').textContent = `${tx.type === 'lent' ? 'مقرض إلى' : 'مقترض من'} ${tx.person || tx.desc} — المتبقي: ${formatMoney(remaining, fund.currency)}`;
+  document.getElementById('payDebtInfo').textContent = `${tx.type === 'lent' ? 'مقرض إلى' : 'مقترض من'} ${tx.person || tx.desc} — المتبقي: ${formatIQD(remaining)}`;
   document.getElementById('payDebtAmount').value = remaining;
-  document.getElementById('payDebtRemaining').textContent = 'بعد التسديد: 0';
+  document.getElementById('payDebtRemaining').textContent = 'بعد التسديد: 0 د.ع';
   document.getElementById('payDebtAmount').oninput = () => {
     const val = parseFloat(document.getElementById('payDebtAmount').value) || 0;
     const left = Math.max(0, remaining - val);
-    document.getElementById('payDebtRemaining').textContent = `المتبقي بعد الدفعة: ${formatMoney(left, fund.currency)}`;
+    document.getElementById('payDebtRemaining').textContent = `المتبقي بعد الدفعة: ${formatIQD(left)}`;
   };
   window.openModal('payDebtModal');
 };
@@ -376,7 +557,7 @@ function computeFundSummary(fundId) {
 window.openBalanceMatch = function () {
   const fund = getActiveFund();
   const sum = computeFundSummary(fund.id);
-  document.getElementById('matchCurrentInfo').textContent = `الرصيد المسجل في "${fund.name}": ${formatMoney(sum.balance, fund.currency)}`;
+  document.getElementById('matchCurrentInfo').textContent = `الرصيد المسجل في "${fund.name}": ${formatIQD(sum.balance)}`;
   document.getElementById('actualPocketInput').value = sum.balance;
   window.openModal('balanceMatchModal');
 };
@@ -421,35 +602,52 @@ window.switchFund = function (fundId) {
 
 window.createFund = function () {
   const name = document.getElementById('newFundName').value.trim();
-  const currency = document.getElementById('newFundCurrency').value;
+  const budget = Math.max(0, parseFloat(document.getElementById('newFundBudget').value) || 0);
   const member = document.getElementById('newFundMember').value.trim() || 'أنا';
   if (!name) { showToast('أدخل اسم الصندوق'); return; }
   const id = 'f_' + Date.now();
-  appState.funds.push({ id, name, currency, member });
+  appState.funds.push({ id, name, member, budget });
   appState.activeFundId = id;
   saveState();
   document.getElementById('newFundName').value = '';
+  document.getElementById('newFundBudget').value = '';
   window.closeModal('newFundModal');
   renderAll();
   showToast('تم إنشاء الصندوق ✓');
 };
 
-window.shareActiveFund = function () {
+window.deleteFund = function (id) {
+  if (appState.funds.length <= 1) {
+    showToast('يجب بقاء صندوق واحد على الأقل');
+    return;
+  }
+  appState.funds = appState.funds.filter((f) => f.id !== id);
+  appState.transactions = appState.transactions.filter((t) => t.fundId !== id);
+  if (appState.activeFundId === id) appState.activeFundId = appState.funds[0].id;
+  saveState();
+  renderAll();
+  showToast('تم حذف الصندوق');
+};
+
+window.shareActiveFund = async function () {
   const fund = getActiveFund();
   const payload = {
     fund,
     transactions: appState.transactions.filter((t) => t.fundId === fund.id).slice(0, 60)
   };
-  const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
+  const bytes = new TextEncoder().encode(JSON.stringify(payload));
+  let bin = '';
+  bytes.forEach((b) => { bin += String.fromCharCode(b); });
+  const encoded = btoa(bin);
   const shareUrl = `${window.location.origin}${window.location.pathname}?fund=${encodeURIComponent(encoded)}`;
-  navigator.clipboard?.writeText(shareUrl).catch(() => {});
+  await copyTextSafe(shareUrl);
   showToast('تم نسخ رابط مشاركة الصندوق 🔗');
 };
 
 // --- RENDERING ---
 function renderFundSelector() {
   const sel = document.getElementById('activeFundSelect');
-  sel.innerHTML = appState.funds.map((f) => `<option value="${escapeHtml(f.id)}" ${f.id === appState.activeFundId ? 'selected' : ''}>${escapeHtml(f.name)} (${escapeHtml(f.currency)})</option>`).join('');
+  sel.innerHTML = appState.funds.map((f) => `<option value="${escapeHtml(f.id)}" ${f.id === appState.activeFundId ? 'selected' : ''}>${escapeHtml(f.name)}</option>`).join('');
 }
 
 window.renderTransactions = function () {
@@ -459,14 +657,17 @@ window.renderTransactions = function () {
   const dateFilter = document.getElementById('txDateFilter')?.value || 'all';
   const catFilter = document.getElementById('txCatFilter')?.value || 'all';
 
-  const now = Date.now();
+  const now = new Date();
+  const todayStr = now.toDateString();
+  const nowMs = now.getTime();
   const filtered = sum.list.filter((t) => {
     if (catFilter !== 'all' && t.category !== catFilter) return false;
     if (dateFilter !== 'all') {
-      const ageDays = (now - new Date(t.createdAt).getTime()) / (1000 * 3600 * 24);
-      if (dateFilter === 'today' && ageDays > 1) return false;
+      const txDate = new Date(t.createdAt);
+      if (dateFilter === 'today' && txDate.toDateString() !== todayStr) return false;
+      const ageDays = (nowMs - txDate.getTime()) / (1000 * 3600 * 24);
       if (dateFilter === 'week' && ageDays > 7) return false;
-      if (dateFilter === 'month' && ageDays > 30) return false;
+      if (dateFilter === 'month' && (txDate.getMonth() !== now.getMonth() || txDate.getFullYear() !== now.getFullYear())) return false;
     }
     if (query) {
       const hay = `${t.desc} ${t.category} ${t.person || ''} ${(t.tags || []).join(' ')} ${t.note || ''}`.toLowerCase();
@@ -500,8 +701,11 @@ window.renderTransactions = function () {
           ${t.note ? `<div style="font-size:0.78rem; color:var(--muted); margin-top:4px;">📝 ${escapeHtml(t.note)}</div>` : ''}
         </div>
         <div class="tx-right">
-          <div class="tx-amount ${t.type}">${sign}${formatMoney(t.amount, fund.currency)}</div>
-          <button class="icon-btn" style="padding:4px 9px; font-size:0.74rem;" onclick="deleteTx('${escapeHtml(t.id)}')">حذف</button>
+          <div class="tx-amount ${t.type}">${sign}${formatIQD(t.amount)}</div>
+          <div style="display:flex; gap:6px;">
+            <button class="icon-btn" style="padding:4px 9px; font-size:0.74rem;" onclick="editTx('${escapeHtml(t.id)}')">تعديل</button>
+            <button class="icon-btn" style="padding:4px 9px; font-size:0.74rem;" onclick="deleteTx('${escapeHtml(t.id)}')">حذف</button>
+          </div>
         </div>
       </article>
     `;
@@ -524,12 +728,12 @@ function renderDebts() {
         <div class="tx-info">
           <h4>${t.type === 'lent' ? 'أقرضت:' : 'اقترضت من:'} ${escapeHtml(t.person || t.desc)}</h4>
           <div class="tx-meta">
-            <span>الأصلي: ${formatMoney(t.amount, fund.currency)}</span>
-            <span>· المسدد: ${formatMoney(t.paidAmount || 0, fund.currency)}</span>
+            <span>الأصلي: ${formatIQD(t.amount)}</span>
+            <span>· المسدد: ${formatIQD(t.paidAmount || 0)}</span>
           </div>
         </div>
         <div class="tx-right">
-          <div class="tx-amount ${t.type}">${settled ? '✓ مسدد بالكامل' : `المتبقي: ${formatMoney(remaining, fund.currency)}`}</div>
+          <div class="tx-amount ${t.type}">${settled ? '✓ مسدد بالكامل' : `المتبقي: ${formatIQD(remaining)}`}</div>
           ${!settled ? `<button class="primary-btn" style="padding:6px 12px; font-size:0.76rem;" onclick="openPayDebt('${escapeHtml(t.id)}')">تسديد دفعة</button>` : ''}
         </div>
       </article>
@@ -558,7 +762,7 @@ function renderStats() {
         const pct = totalExp ? Math.round((amt / totalExp) * 100) : 0;
         return `
           <div class="bar-row">
-            <div class="bar-head"><span>${escapeHtml(cat)} (${pct}%)</span><span>${formatMoney(amt, fund.currency)}</span></div>
+            <div class="bar-head"><span>${escapeHtml(cat)} (${pct}%)</span><span>${formatIQD(amt)}</span></div>
             <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
           </div>
         `;
@@ -568,7 +772,7 @@ function renderStats() {
       <h3>ملخص الأسبوع</h3>
       <p style="font-size:0.9rem; color:var(--muted); line-height:1.9;">
         إجمالي مصاريف آخر 7 أيام:<br>
-        <strong style="font-size:1.5rem; color:var(--danger);">${formatMoney(weekExp, fund.currency)}</strong>
+        <strong style="font-size:1.5rem; color:var(--danger);">${formatIQD(weekExp)}</strong>
       </p>
       <p style="font-size:0.85rem; color:var(--muted); margin-top:10px;">
         عدد المعاملات المسجلة: <strong>${expenses.length}</strong>
@@ -583,27 +787,57 @@ function renderFunds() {
     const active = f.id === appState.activeFundId;
     return `
       <div class="panel-box" style="${active ? 'border-color:var(--accent);' : ''}">
-        <h3>${escapeHtml(f.name)} (${escapeHtml(f.currency)})</h3>
-        <div style="font-size:1.25rem; font-weight:900; margin-bottom:10px;">${formatMoney(sum.balance, f.currency)}</div>
-        <div style="display:flex; gap:8px;">
+        <h3>${escapeHtml(f.name)}</h3>
+        <div style="font-size:1.25rem; font-weight:900; margin-bottom:10px;">${formatIQD(sum.balance)}</div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button class="primary-btn" style="padding:7px 14px; font-size:0.8rem;" onclick="switchFund('${escapeHtml(f.id)}')">${active ? '✓ نشط' : 'تفعيل'}</button>
           <button class="icon-btn" onclick="switchFund('${escapeHtml(f.id)}'); shareActiveFund();">🔗 مشاركة</button>
+          ${appState.funds.length > 1 ? `<button class="icon-btn" style="color:var(--danger);" onclick="deleteFund('${escapeHtml(f.id)}')">حذف</button>` : ''}
         </div>
       </div>
     `;
   }).join('');
 }
 
+function renderBudgetBar(fund, list) {
+  const label = document.getElementById('budgetLabel');
+  const track = document.getElementById('budgetTrack');
+  const fill = document.getElementById('budgetFill');
+  if (!fund.budget || fund.budget <= 0) {
+    label.textContent = 'سقف الميزانية الشهرية: غير محدد';
+    track.classList.add('hidden');
+    return;
+  }
+  const now = new Date();
+  const monthExp = list
+    .filter((t) => {
+      if (t.type !== 'expense') return false;
+      const d = new Date(t.createdAt);
+      return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+    })
+    .reduce((s, t) => s + t.amount, 0);
+
+  const pct = Math.min(100, Math.round((monthExp / fund.budget) * 100));
+  label.textContent = `صرف هذا الشهر: ${formatIQD(monthExp)} من ${formatIQD(fund.budget)} (${pct}%)`;
+  track.classList.remove('hidden');
+  fill.style.width = `${pct}%`;
+  fill.classList.remove('warn', 'over');
+  if (monthExp >= fund.budget) fill.classList.add('over');
+  else if (pct >= 80) fill.classList.add('warn');
+}
+
 window.renderAll = function () {
   renderFundSelector();
+  renderQuickPins();
   const fund = getActiveFund();
   const sum = computeFundSummary(fund.id);
-  document.getElementById('fundSubtitle').textContent = `رصيد "${fund.name}" (${fund.currency})`;
-  document.getElementById('balanceDisplay').textContent = formatMoney(sum.balance, fund.currency);
-  document.getElementById('incomeTotal').textContent = formatMoney(sum.income, fund.currency);
-  document.getElementById('expenseTotal').textContent = formatMoney(sum.expense, fund.currency);
-  document.getElementById('lentTotal').textContent = formatMoney(sum.lent, fund.currency);
-  document.getElementById('borrowedTotal').textContent = formatMoney(sum.borrowed, fund.currency);
+  document.getElementById('fundSubtitle').textContent = `رصيد "${fund.name}"`;
+  document.getElementById('balanceDisplay').textContent = formatIQD(sum.balance);
+  document.getElementById('incomeTotal').textContent = formatIQD(sum.income);
+  document.getElementById('expenseTotal').textContent = formatIQD(sum.expense);
+  document.getElementById('lentTotal').textContent = formatIQD(sum.lent);
+  document.getElementById('borrowedTotal').textContent = formatIQD(sum.borrowed);
+  renderBudgetBar(fund, sum.list);
 
   const debtsCount = sum.list.filter((t) => (t.type === 'lent' || t.type === 'borrowed') && t.amount > (t.paidAmount || 0)).length;
   document.getElementById('cnt-tx').textContent = sum.list.length;
@@ -616,7 +850,6 @@ window.renderAll = function () {
 };
 
 window.setTab = function (tab, btn) {
-  currentTab = tab;
   document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
   btn.classList.add('active');
   ['tx', 'debts', 'stats', 'funds'].forEach((t) => {
@@ -665,7 +898,7 @@ window.importJsonBackup = function (e) {
 
 window.exportCsv = function () {
   const fund = getActiveFund();
-  const rows = [['التاريخ', 'النوع', 'المبلغ', 'الوصف', 'الفئة', 'الشخص', 'الملاحظة']];
+  const rows = [['التاريخ', 'النوع', 'المبلغ (د.ع)', 'الوصف', 'الفئة', 'الشخص', 'الملاحظة']];
   for (const t of appState.transactions.filter((x) => x.fundId === fund.id)) {
     rows.push([t.createdAt, t.type, t.amount, t.desc, t.category, t.person || '', t.note || '']);
   }
@@ -682,10 +915,12 @@ window.exportCsv = function () {
 try {
   const sharedParam = new URLSearchParams(window.location.search).get('fund');
   if (sharedParam) {
-    const decoded = JSON.parse(decodeURIComponent(escape(atob(sharedParam))));
+    const bin = atob(sharedParam);
+    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    const decoded = JSON.parse(new TextDecoder().decode(bytes));
     if (decoded.fund && Array.isArray(decoded.transactions)) {
       if (!appState.funds.some((f) => f.id === decoded.fund.id)) {
-        appState.funds.push(decoded.fund);
+        appState.funds.push({ ...decoded.fund, budget: Number(decoded.fund.budget) || 0 });
       }
       for (const tx of decoded.transactions) {
         if (!appState.transactions.some((x) => x.id === tx.id)) {

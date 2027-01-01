@@ -92,6 +92,9 @@ async function writeWalletToCloud(user, stateSnapshot) {
     goals: Array.isArray(stateSnapshot.goals) ? stateSnapshot.goals : [],
     bills: Array.isArray(stateSnapshot.bills) ? stateSnapshot.bills : [],
     installments: Array.isArray(stateSnapshot.installments) ? stateSnapshot.installments : [],
+    notes: Array.isArray(stateSnapshot.notes) ? stateSnapshot.notes : [],
+    voiceDict: (stateSnapshot.voiceDict && typeof stateSnapshot.voiceDict === 'object') ? stateSnapshot.voiceDict : {},
+    catMemory: (stateSnapshot.catMemory && typeof stateSnapshot.catMemory === 'object') ? stateSnapshot.catMemory : {},
     updatedAt
   };
   try {
@@ -177,11 +180,8 @@ window.cloudWatchSharedFunds = watchSharedFunds;
 
 window.cloudSyncSave = async (stateSnapshot) => {
   if (!auth || !db) return;
-  let user = auth.currentUser;
-  if (!user) {
-    user = await signInWithGoogle();
-    if (!user) return;
-  }
+  const user = auth.currentUser;
+  if (!user) return;
   await writeWalletToCloud(user, stateSnapshot);
 };
 

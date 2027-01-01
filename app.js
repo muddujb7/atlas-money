@@ -1228,8 +1228,55 @@ window.cancelVoiceInput = function () {
   showToast('تم إلغاء التسجيل الصوتي');
 };
 
-// --- VOICE RECOGNITION (ar-IQ, HIGH-SENSITIVITY + AUDIO METER + CONTINUOUS + HOLD-TO-TALK) ---
-window.toggleVoiceInput = async function () {
+let ignoreNextMicClick = false;
+let whisperBoostMode = false;
+try { whisperBoostMode = localStorage.getItem('mahfaztak_whisper') === '1'; } catch {}
+
+window.toggleWhisperBoost = function (enabled) {
+  whisperBoostMode = !!enabled;
+  try { localStorage.setItem('mahfaztak_whisper', whisperBoostMode ? '1' : '0'); } catch {}
+  showToast(whisperBoostMode ? 'تم تفعيل وضع الصوت الناصي (التقاط أعمق)' : 'تم إرجاع الوضع العادي');
+};
+
+window.useKeyboardDictation = function () {
+  window.cancelVoiceInput();
+  const inp = document.getElementById('smartTextInput');
+  if (inp) {
+    inp.focus();
+    showToast('اضغط على مايك الكيبورد بالأسفل للتحدث بعزل الضوضاء العالي');
+  }
+};
+
+window.testMicSensitivity = async function () {
+  if (!navigator?.mediaDevices?.getUserMedia) {
+    showToast('المتصفح لا يدعم فحص الميكروفون المباشر');
+    return;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { autoGainControl: true, noiseSuppression: true, echoCancellation: true }
+    });
+    startVoiceMeter(stream);
+    const statusEl = document.getElementById('voiceStatus');
+    const liveEl = document.getElementById('voiceLivePreview');
+    if (statusEl) statusEl.classList.remove('hidden');
+    if (liveEl) liveEl.textContent = 'فحص المايك (تكلّم الآن لمدة 4 ثوانٍ)...';
+    setTimeout(() => {
+      stopVoiceMeter(true);
+      if (!wantListening && statusEl) statusEl.classList.add('hidden');
+      showToast('انتهى فحص المايك — المايك يعمل بشكل سليم');
+    }, 4000);
+  } catch {
+    showToast('لم يتم منح إذن الميكروفون — فعّله من إعدادات المتصفح');
+  }
+};
+
+// --- VOICE RECOGNITION (SYNCHRONOUS GESTURE START FOR iOS & ANDROID) ---
+window.toggleVoiceInput = function () {
+  if (ignoreNextMicClick) {
+    ignoreNextMicClick = false;
+    return;
+  }
   // Immediately silence any active voice assistant speech when mic is tapped
   try {
     if (typeof window !== 'undefined' && window.speechSynthesis) {
@@ -1237,13 +1284,17 @@ window.toggleVoiceInput = async function () {
     }
   } catch {}
   clearSilenceTimer();
+  stopVoiceMeter(true);
+
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) {
-    showToast('متصفحك لا يدعم الميكروفون — اكتب النص مباشرة بالمربع');
+    showToast('متصفحك لا يدعم المايك المباشر — استخدم مايك الكيبورد داخل مربع الكتابة');
+    const inp = document.getElementById('smartTextInput');
+    if (inp) inp.focus();
     return;
   }
 
-  // Second tap: stop recording and process everything captured (including unfinalized interim)
+  // Second tap: stop recording and process everything captured
   if (wantListening || isListening) {
     wantListening = false;
     isListening = false;
@@ -1253,43 +1304,44 @@ window.toggleVoiceInput = async function () {
     if (captured) {
       window.handleVoiceCommand(captured, true);
     } else {
-      showToast('لم يتم التقاط كلام — حاول مرة أخرى');
+      showToast('لم يتم التقاط كلام — قرّب المايك وحاول مرة أخرى');
     }
     return;
   }
 
-  // Pre-warm audio hardware + start live AudioContext level meter
-  let micStream = null;
-  try {
-    if (navigator?.mediaDevices?.getUserMedia) {
-      micStream = await navigator.mediaDevices.getUserMedia({
-        audio: { autoGainControl: true, noiseSuppression: true, echoCancellation: true }
-      });
-    }
-  } catch {}
-
-  // First tap: start listening
+  // First tap: MUST call recognition.start() synchronously inside tap gesture (critical for iOS Safari & Android!)
   wantListening = true;
   isListening = true;
   finalVoiceTranscript = '';
   const inputEl = document.getElementById('smartTextInput');
   if (inputEl) inputEl.value = '';
   setVoiceUiState(true);
-  if (micStream) startVoiceMeter(micStream);
 
   const ua = (navigator && navigator.userAgent) || '';
   const isSafariOrIOS = /iP(hone|ad|od)/.test(ua) || (/Safari/.test(ua) && !/Chrome|CriOS|Edg|FxiOS/.test(ua));
-  let voiceLang = 'ar-IQ';
+  const langCandidates = isSafariOrIOS ? ['ar-SA', 'ar-IQ', 'ar'] : ['ar-IQ', 'ar-SA', 'ar'];
+  let langIdx = 0;
+  let noSpeechRetries = 0;
+  let gotAnyResult = false;
 
   const startSession = () => {
     if (!wantListening) return;
     recognition = new SR();
-    recognition.lang = voiceLang;
+    recognition.lang = langCandidates[langIdx] || 'ar-SA';
     recognition.continuous = !isSafariOrIOS;
     recognition.interimResults = true;
-    recognition.maxAlternatives = 3;
+    recognition.maxAlternatives = 5;
+
+    recognition.onaudiostart = () => {
+      const liveEl = document.getElementById('voiceLivePreview');
+      if (liveEl && !finalVoiceTranscript) {
+        liveEl.textContent = whisperBoostMode ? 'المايك مفتوح (وضع الصوت الناصي)...' : 'المايك مفتوح — تكلّم الآن...';
+      }
+    };
 
     recognition.onresult = (event) => {
+      gotAnyResult = true;
+      noSpeechRetries = 0;
       let interim = '';
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const res = event.results[i];
@@ -1325,6 +1377,7 @@ window.toggleVoiceInput = async function () {
       const liveEl = document.getElementById('voiceLivePreview');
       if (liveEl) liveEl.textContent = combined || 'جاري الاستماع...';
 
+      const silenceMs = whisperBoostMode ? 3600 : 2700;
       if (!isSafariOrIOS && wantListening && combined) {
         clearSilenceTimer();
         silenceAutoSaveTimer = setTimeout(() => {
@@ -1342,39 +1395,51 @@ window.toggleVoiceInput = async function () {
             try { if (recognition) recognition.stop(); } catch {}
             if (textToSave) window.handleVoiceCommand(textToSave, true);
           }
-        }, 2100);
+        }, silenceMs);
       }
     };
 
     recognition.onerror = (e) => {
-      if (e?.error === 'language-not-supported' && voiceLang === 'ar-IQ') {
-        voiceLang = 'ar-SA';
+      const err = e?.error || '';
+      if ((err === 'language-not-supported' || err === 'service-not-allowed') && langIdx < langCandidates.length - 1) {
+        langIdx += 1;
         try { startSession(); } catch {}
         return;
       }
-      if (e?.error === 'not-allowed' || e?.error === 'service-not-allowed') {
+      if (err === 'not-allowed') {
         wantListening = false;
         isListening = false;
         setVoiceUiState(false);
         showToast(isSafariOrIOS
-          ? 'اسمح بالميكروفون من إعدادات Safari أو استخدم مايك كيبورد الآيفون'
+          ? 'اسمح بالميكروفون من إعدادات Safari أو استخدم مايك الكيبورد'
           : 'يرجى السماح بإذن الميكروفون من المتصفح');
-      } else if (e?.error !== 'no-speech' && e?.error !== 'aborted') {
+      } else if (err === 'no-speech') {
+        if (wantListening && noSpeechRetries < 2) {
+          noSpeechRetries += 1;
+          const liveEl = document.getElementById('voiceLivePreview');
+          if (liveEl) liveEl.textContent = 'لم أسمع بوضوح — تكلّم الآن...';
+        }
+      } else if (err !== 'aborted') {
         wantListening = false;
         isListening = false;
         setVoiceUiState(false);
-        showToast('تعذر التقاط الصوت — تأكد من إذن الميكروفون');
+        showToast('تعذر التقاط الصوت — جرب مايك الكيبورد');
       }
     };
 
     recognition.onend = () => {
       if (isSafariOrIOS) {
         if (wantListening) {
+          const captured = ((inputEl && inputEl.value) || finalVoiceTranscript || '').trim();
+          if (!captured && !gotAnyResult && langIdx < langCandidates.length - 1) {
+            langIdx += 1;
+            try { startSession(); return; } catch {}
+          }
           wantListening = false;
           isListening = false;
           setVoiceUiState(false);
-          const captured = ((inputEl && inputEl.value) || finalVoiceTranscript || '').trim();
           if (captured) window.handleVoiceCommand(captured, true);
+          else showToast('لم يُلتقط صوت — فعّل المايك أو اضغط داخل المربع واستخدم مايك كيبورد الآيفون');
         }
         return;
       }
@@ -1386,7 +1451,7 @@ window.toggleVoiceInput = async function () {
             isListening = false;
             setVoiceUiState(false);
           }
-        }, 50);
+        }, 60);
       } else {
         isListening = false;
         setVoiceUiState(false);
@@ -1399,14 +1464,14 @@ window.toggleVoiceInput = async function () {
       wantListening = false;
       isListening = false;
       setVoiceUiState(false);
-      showToast('تعذر تشغيل الميكروفون');
+      showToast('تعذر تشغيل الميكروفون — استخدم مايك الكيبورد');
     }
   };
 
   startSession();
 };
 
-// Hold-to-Talk (Press & Hold > 350ms like WhatsApp voice note, release to save) (#2)
+// Hold-to-Talk (Press & Hold > 380ms like WhatsApp voice note, release to save — zero double-toggle)
 (function initHoldToTalkMic() {
   if (typeof document === 'undefined') return;
   ['micBtn', 'bnavMicBtn'].forEach((id) => {
@@ -1414,23 +1479,33 @@ window.toggleVoiceInput = async function () {
     if (!btn) return;
     let pressStart = 0;
     let holdTimer = null;
+    let didHoldStart = false;
     btn.addEventListener('pointerdown', () => {
       pressStart = Date.now();
+      didHoldStart = false;
       holdTimer = setTimeout(() => {
         if (!wantListening && !isListening) {
+          didHoldStart = true;
+          ignoreNextMicClick = false;
           window.toggleVoiceInput();
         }
-      }, 360);
+      }, 380);
     });
     const finishHold = () => {
       if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
       const heldMs = Date.now() - pressStart;
-      if (heldMs >= 360 && (wantListening || isListening)) {
+      if (didHoldStart && heldMs >= 380 && (wantListening || isListening)) {
+        ignoreNextMicClick = true;
+        setTimeout(() => { ignoreNextMicClick = false; }, 350);
         window.toggleVoiceInput();
       }
+      didHoldStart = false;
     };
     btn.addEventListener('pointerup', finishHold);
-    btn.addEventListener('pointercancel', () => { if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; } });
+    btn.addEventListener('pointercancel', () => {
+      if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+      didHoldStart = false;
+    });
   });
 })();
 

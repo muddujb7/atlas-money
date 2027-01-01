@@ -2811,34 +2811,16 @@ window.setTab = function (tab, btn) {
 window.openModal = function (id) { document.getElementById(id).classList.remove('hidden'); };
 window.closeModal = function (id) { document.getElementById(id).classList.add('hidden'); };
 
-const THEME_CLASSES = ['light', 'theme-midnight', 'theme-emerald', 'theme-rose'];
-
-window.setAppTheme = function (themeName) {
-  THEME_CLASSES.forEach((cls) => document.body.classList.remove(cls));
-  if (themeName === 'light') document.body.classList.add('light');
-  else if (themeName === 'midnight') document.body.classList.add('theme-midnight');
-  else if (themeName === 'emerald') document.body.classList.add('theme-emerald');
-  else if (themeName === 'rose') document.body.classList.add('theme-rose');
-  try { localStorage.setItem('mahfaztak_theme', themeName || 'dark'); } catch {}
-  const isLight = themeName === 'light';
+window.toggleTheme = function () {
+  document.body.classList.toggle('light');
+  const isLight = document.body.classList.contains('light');
   const btn = document.getElementById('themeToggleBtn');
   if (btn) {
     btn.innerHTML = isLight
       ? '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>'
       : '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path></svg>';
   }
-  triggerHaptic(8);
 };
-
-window.toggleTheme = function () {
-  const isLight = document.body.classList.contains('light');
-  window.setAppTheme(isLight ? 'dark' : 'light');
-};
-
-try {
-  const savedTheme = localStorage.getItem('mahfaztak_theme');
-  if (savedTheme && savedTheme !== 'dark') window.setAppTheme(savedTheme);
-} catch {}
 
 // --- BACKUP & EXPORT ---
 window.exportJsonBackup = function () {

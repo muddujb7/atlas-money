@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=44" />
+  <link rel="stylesheet" href="./styles.css?v=45" />
 </head>
 <body>
   <div class="container">
@@ -463,16 +463,6 @@
         <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openBillsModal();">الفواتير والاشتراكات الثابتة</button>
         <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openBudgetModal();">تحديد سقف الميزانية الشهرية</button>
         <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openBalanceMatch();">مطابقة الرصيد مع جيبك</button>
-        <div style="margin-top:6px; padding-top:10px; border-top:1px solid var(--border);">
-          <div class="label-muted" style="margin-bottom:4px;">لون ومظهر التطبيق:</div>
-          <div class="theme-swatch-row">
-            <button class="theme-swatch-btn" onclick="setAppTheme('dark')"><span class="theme-swatch-dot" style="background:#09090b;"></span>كربوني</button>
-            <button class="theme-swatch-btn" onclick="setAppTheme('light')"><span class="theme-swatch-dot" style="background:#f4f4f5;"></span>أبيض</button>
-            <button class="theme-swatch-btn" onclick="setAppTheme('midnight')"><span class="theme-swatch-dot" style="background:#38bdf8;"></span>أزرق ليلي</button>
-            <button class="theme-swatch-btn" onclick="setAppTheme('emerald')"><span class="theme-swatch-dot" style="background:#34d399;"></span>زمردي</button>
-            <button class="theme-swatch-btn" onclick="setAppTheme('rose')"><span class="theme-swatch-dot" style="background:#f472b6;"></span>وردي</button>
-          </div>
-        </div>
       </div>
     </div>
   </div>
@@ -631,7 +621,7 @@
 
   <canvas id="statementCanvas" style="display:none;"></canvas>
   <div class="toast" id="toast">تم الحفظ</div>
-  <script type="module" src="./firebase-cloud.js?v=44"></script>
-  <script src="./app.js?v=44"></script>
+  <script type="module" src="./firebase-cloud.js?v=45"></script>
+  <script src="./app.js?v=45"></script>
 </body>
 </html>

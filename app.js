@@ -30,8 +30,17 @@ function defaultState() {
     transactions: [],
     archives: [],
     goals: [],
-    bills: []
+    bills: [],
+    installments: []
   };
+}
+
+function triggerHaptic(ms = 12) {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(ms);
+    }
+  } catch {}
 }
 
 function loadState() {
@@ -56,7 +65,8 @@ function loadState() {
           transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
           archives: Array.isArray(parsed.archives) ? parsed.archives : [],
           goals: Array.isArray(parsed.goals) ? parsed.goals : [],
-          bills: Array.isArray(parsed.bills) ? parsed.bills : []
+          bills: Array.isArray(parsed.bills) ? parsed.bills : [],
+          installments: Array.isArray(parsed.installments) ? parsed.installments : []
         };
       }
     }
@@ -313,12 +323,12 @@ function suggestCategory(desc, type) {
   const n = normalizeArabic(desc).toLowerCase();
   if (type === 'lent' || type === 'borrowed') return 'ديون وتسويات';
   if (type === 'income') return 'دخل وراتب';
-  if (/شاورما|مطعم|غداء|عشاء|ريوك|فطور|قهوه|كوفي|صمون|خبز|سمك|دجاج|حلويات|بقاله|مسواك|عصير|shawarma|food|coffee|lunch/.test(n)) return 'طعام ومشروبات';
-  if (/بنزين|تكسي|تاكسي|كيا|نقل|سياره|كراج|غسل|صيانه|fuel|taxi|uber/.test(n)) return 'نقل ومواصلات';
-  if (/كارت|رصيد|اسيا|زين|كورك|انترنت|نت|كهرباء|مولده|ايجار|ماء|فاتوره/.test(n)) return 'فواتير واشتراكات';
-  if (/دواء|صيدليه|دكتور|عياده|مستشفى|تحليل|علاج/.test(n)) return 'صحة وعلاج';
-  if (/سفر|فندق|تذكره|سينما|ملعب/.test(n)) return 'سفر وترفيه';
-  if (/ملابس|حذاء|عطر|حلاقه|تسوق|مول|هاتف|موبايل/.test(n)) return 'تسوق وشخصي';
+  if (/شاورما|كص|فلافل|كباب|تكة|دولمة|برياني|مطعم|كافتيريا|غداء|عشاء|ريوك|فطور|قهوه|كوفي|جاي|شاي|صمون|خبز|سمك|دجاج|لحم|حلويات|بقلاوة|بقاله|سوبرماركت|اسواق|ماركت|مسواك|عصير|ببسي|مي|طلب|طلبات|توصيل|توترز|بلي\s*فود|shawarma|food|coffee|lunch/.test(n)) return 'طعام ومشروبات';
+  if (/بنزين|بانزين|كاز|دهن|تكسي|تاكسي|كريم|بلي|اوبر|كيا|ستوته|توك\s*توك|نقل|سياره|كراج|غسل|بنجر|بنشر|صيانه|ميكانيك|بطاريه|تاير|fuel|taxi|uber/.test(n)) return 'نقل ومواصلات';
+  if (/كارت|رصيد|اسيا|اسياسيل|زين|اثير|كورك|انترنت|نت|واي\s*فاي|برج|اشتراك|كهرباء|مولده|امبير|ايجار|ماء|ماي|فاتوره|غاز|قسط|جمعيه/.test(n)) return 'فواتير واشتراكات';
+  if (/دواء|علاج|صيدليه|دكتور|طبيب|عياده|مستشفى|مختبر|تحليل|اشعه|سنان|اسنان|نظاره|عدسات|عملية/.test(n)) return 'صحة وعلاج';
+  if (/سفر|فندق|تذكره|طيران|مطار|فيزا|جواز|سياحه|سينما|ملعب|طوبه|بلي|بليستيشن|كوفي\s*شوب|نرجيله|اركيله|منتزه|زياره/.test(n)) return 'سفر وترفيه';
+  if (/ملابس|بنطلون|قميص|تيشيرت|عبايه|حذاء|جوتي|نعال|عطر|ساعه|حلاقه|حلاق|صالون|مكياج|تسوق|مول|هاتف|موبايل|ايفون|شاحن|سماعه|هديه/.test(n)) return 'تسوق وشخصي';
   return 'أخرى';
 }
 
@@ -568,6 +578,18 @@ window.handleVoiceCommand = function (rawText, fromVoice = true) {
       return;
     }
 
+    // Installments / Jamiyah
+    if (/(?:شكد|كم)?\s*(?:باقي|باقيلي|عليه|عندي)?\s*(?:اقساط|قسط|جمعيه|جمعيات)/.test(norm)) {
+      const insts = (appState.installments || []).filter((i) => i.fundId === fund.id && i.paidMonths < i.totalMonths);
+      if (!insts.length) {
+        replyQuestion('ما عندك أي أقساط أو جمعيات مفتوحة حالياً.');
+      } else {
+        const remTotal = insts.reduce((s, i) => s + (i.totalMonths - i.paidMonths) * i.monthlyAmount, 0);
+        replyQuestion(`عندك ${insts.length} أقساط مفتوحة، المتبقي الكلي ${formatIQD(remTotal)}.`);
+      }
+      return;
+    }
+
     // Balance
     if (/(?:شكد|كم|ما\s*هو|اعرض|كلي|قولي|عندي)?\s*(?:رصيدي|الرصيد|باقيلي|المتبقي|فلوسي)/.test(norm)) {
       let msg = `رصيدك الحالي بصندوق ${fund.name} هو ${formatIQD(sum.balance)}.`;
@@ -579,6 +601,36 @@ window.handleVoiceCommand = function (rawText, fromVoice = true) {
         }
       }
       replyQuestion(msg);
+      return;
+    }
+
+    // Category-specific Expenses (e.g. "شكد صرفت على الأكل هذا الأسبوع")
+    const catQueryMatch = norm.match(/(?:على|ع|ب|ل)\s*(?:ال)?(اكل|طعام|مطعم|شرب|نقل|مواصلات|بنزين|بانزين|تكسي|فواتير|اشتراك|اشتراكات|كهرباء|انترنت|مولده|صحه|علاج|دواء|سفر|ترفيه|تسوق|ملابس)/);
+    if (/(?:شكد|كم|ما\s*هو)?\s*(?:صرفت|مصروفي|المصاريف|صرفياتي)/.test(norm) && catQueryMatch) {
+      const kw = catQueryMatch[1];
+      let targetCat = 'أخرى';
+      if (/اكل|طعام|مطعم|شرب/.test(kw)) targetCat = 'طعام ومشروبات';
+      else if (/نقل|مواصلات|بنزين|بانزين|تكسي/.test(kw)) targetCat = 'نقل ومواصلات';
+      else if (/فواتير|اشتراك|اشتراكات|كهرباء|انترنت|مولده/.test(kw)) targetCat = 'فواتير واشتراكات';
+      else if (/صحه|علاج|دواء/.test(kw)) targetCat = 'صحة وعلاج';
+      else if (/سفر|ترفيه/.test(kw)) targetCat = 'سفر وترفيه';
+      else if (/تسوق|ملابس/.test(kw)) targetCat = 'تسوق وشخصي';
+
+      let list = sum.list.filter((t) => t.type === 'expense' && t.category === targetCat);
+      let periodLabel = 'بهاي الدورة';
+      if (/اليوم/.test(norm)) {
+        const todayStr = new Date().toDateString();
+        list = list.filter((t) => new Date(t.createdAt).toDateString() === todayStr);
+        periodLabel = 'اليوم';
+      } else if (/اسبوع|هالاسبوع/.test(norm)) {
+        const weekAgo = Date.now() - 7 * 24 * 3600 * 1000;
+        list = list.filter((t) => new Date(t.createdAt).getTime() >= weekAgo);
+        periodLabel = 'خلال آخر سبعة أيام';
+      }
+      const catTotal = list.reduce((s, t) => s + t.amount, 0);
+      replyQuestion(catTotal === 0
+        ? `ما صارف شي على ${targetCat} ${periodLabel}.`
+        : `صارف على ${targetCat} ${periodLabel} ما مجموعه ${formatIQD(catTotal)} (${list.length} معاملات).`);
       return;
     }
 
@@ -699,6 +751,7 @@ function setVoiceUiState(active) {
   if (fabBtn) fabBtn.classList.toggle('listening', active);
   if (micLabel) micLabel.textContent = active ? 'إيقاف وحفظ' : 'تكلّم';
   if (statusEl) statusEl.classList.toggle('hidden', !active);
+  if (active) triggerHaptic(10);
 }
 
 (function initDraggableFloatingMic() {
@@ -1089,6 +1142,7 @@ window.saveReviewedEntry = function () {
   document.getElementById('smartTextInput').value = '';
   window.closeReviewBox();
   renderAll();
+  triggerHaptic(12);
   showToast(editId ? 'تم تحديث المعاملة' : 'تم حفظ المعاملة');
 };
 
@@ -1096,7 +1150,23 @@ window.deleteTx = function (id) {
   appState.transactions = appState.transactions.filter((t) => t.id !== id);
   saveState();
   renderAll();
+  triggerHaptic(16);
   showToast('تم الحذف');
+};
+
+window.repeatTx = function (id) {
+  const src = appState.transactions.find((t) => t.id === id);
+  if (!src) return;
+  appState.transactions.unshift({
+    ...src,
+    id: 'tx_rep_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+    paidAmount: 0,
+    createdAt: new Date().toISOString()
+  });
+  saveState();
+  renderAll();
+  triggerHaptic(12);
+  showToast(`تم تكرار "${src.desc}" (${formatIQD(src.amount)})`);
 };
 
 // --- QUICK RECURRING PINS ---
@@ -1466,6 +1536,22 @@ window.renderTransactions = function () {
     return true;
   });
 
+  const summaryBar = document.getElementById('txSearchSummary');
+  const isFiltered = Boolean(query || dateFilter !== 'all' || catFilter !== 'all');
+  if (summaryBar) {
+    if (isFiltered && filtered.length) {
+      const fExp = filtered.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+      const fInc = filtered.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+      const parts = [];
+      if (fExp > 0) parts.push(`مصاريف: ${formatIQD(fExp)}`);
+      if (fInc > 0) parts.push(`دخل: ${formatIQD(fInc)}`);
+      summaryBar.innerHTML = `<span>نتائج البحث (${filtered.length} معاملات)</span><small>${parts.join(' · ') || formatIQD(filtered.reduce((s, t) => s + t.amount, 0))}</small>`;
+      summaryBar.classList.remove('hidden');
+    } else {
+      summaryBar.classList.add('hidden');
+    }
+  }
+
   const box = document.getElementById('txList');
   if (!filtered.length) {
     box.innerHTML = '<div class="empty-state">لا توجد معاملات بعد — اضغط على المايك وتكلّم (مثلاً: شاورما بأربعة آلاف) أو أضف يدوياً.</div>';
@@ -1515,7 +1601,7 @@ window.renderTransactions = function () {
     const meta = getCategoryMeta(t.category, t.type);
     return `
       ${headerHtml}
-      <article class="tx-card" onclick="if(!event.target.closest('button')) this.classList.toggle('expanded')">
+      <article class="tx-card" data-tx-id="${escapeHtml(t.id)}" onclick="if(!event.target.closest('button')) this.classList.toggle('expanded')">
         <div class="tx-main-row">
           <div class="tx-start">
             <div class="tx-cat-icon ${meta.cls}" aria-hidden="true">${meta.icon}</div>
@@ -1535,13 +1621,61 @@ window.renderTransactions = function () {
           </div>
         </div>
         <div class="tx-actions">
+          <button class="icon-btn" style="padding:5px 12px; font-size:0.76rem;" onclick="repeatTx('${escapeHtml(t.id)}')">تكرار</button>
           <button class="icon-btn" style="padding:5px 12px; font-size:0.76rem;" onclick="editTx('${escapeHtml(t.id)}')">تعديل</button>
           <button class="icon-btn" style="padding:5px 12px; font-size:0.76rem; color:var(--danger);" onclick="deleteTx('${escapeHtml(t.id)}')">حذف</button>
         </div>
       </article>
     `;
   }).join('');
+
+  attachTxSwipeHandlers(box);
 };
+
+function attachTxSwipeHandlers(container) {
+  if (!container || typeof container.querySelectorAll !== 'function') return;
+  container.querySelectorAll('.tx-card[data-tx-id]').forEach((card) => {
+    let sx = 0, sy = 0, dx = 0, swiping = false;
+    card.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) return;
+      sx = e.touches[0].clientX;
+      sy = e.touches[0].clientY;
+      dx = 0;
+      swiping = false;
+    }, { passive: true });
+    card.addEventListener('touchmove', (e) => {
+      if (e.touches.length !== 1) return;
+      const mx = e.touches[0].clientX - sx;
+      const my = e.touches[0].clientY - sy;
+      if (!swiping && Math.abs(mx) > 14 && Math.abs(mx) > Math.abs(my) * 1.3) {
+        swiping = true;
+        card.classList.add('swiping');
+      }
+      if (swiping) {
+        dx = Math.max(-110, Math.min(110, mx));
+        card.style.transform = `translateX(${dx}px)`;
+        card.style.opacity = String(Math.max(0.45, 1 - Math.abs(dx) / 180));
+      }
+    }, { passive: true });
+    const resetCard = () => {
+      card.classList.remove('swiping');
+      card.style.transform = '';
+      card.style.opacity = '';
+    };
+    card.addEventListener('touchend', () => {
+      if (!swiping) return;
+      const id = card.getAttribute('data-tx-id');
+      resetCard();
+      if (dx < -85 && id) {
+        window.deleteTx(id);
+      } else if (dx > 85 && id) {
+        window.repeatTx(id);
+      }
+      swiping = false;
+    });
+    card.addEventListener('touchcancel', () => { resetCard(); swiping = false; });
+  });
+}
 
 function renderDebts() {
   const fund = getActiveFund();
@@ -1862,6 +1996,98 @@ function renderMonthComparison() {
   `;
 }
 
+// --- INSTALLMENTS & JAMIYAH TRACKER ---
+function renderInstallments() {
+  const box = document.getElementById('installmentsList');
+  if (!box) return;
+  const fund = getActiveFund();
+  const list = (appState.installments || []).filter((i) => i.fundId === fund.id);
+  if (!list.length) {
+    box.innerHTML = '<div style="font-size:0.84rem; color:var(--muted);">لا توجد أقساط أو جمعيات مضافة بعد.</div>';
+    return;
+  }
+  box.innerHTML = list.map((inst) => {
+    const done = inst.paidMonths >= inst.totalMonths;
+    const pct = inst.totalMonths > 0 ? Math.min(100, Math.round((inst.paidMonths / inst.totalMonths) * 100)) : 0;
+    const remMonths = Math.max(0, inst.totalMonths - inst.paidMonths);
+    const remAmount = remMonths * inst.monthlyAmount;
+    return `
+      <div class="installment-item">
+        <div class="archive-head">
+          <strong>${escapeHtml(inst.name)} (${inst.paidMonths}/${inst.totalMonths} شهر)</strong>
+          <div style="display:flex; gap:6px;">
+            ${!done ? `<button class="primary-btn" style="padding:4px 10px; font-size:0.74rem;" onclick="payInstallment('${escapeHtml(inst.id)}')">دفع قسط الشهر</button>` : '<span style="font-size:0.76rem; color:var(--accent); font-weight:700;">مكتمل</span>'}
+            <button class="icon-btn" style="padding:4px 9px; font-size:0.74rem; color:var(--danger);" onclick="deleteInstallment('${escapeHtml(inst.id)}')">✕</button>
+          </div>
+        </div>
+        <div style="font-size:0.8rem; color:var(--muted); margin:6px 0;">
+          القسط الشهري: ${formatIQD(inst.monthlyAmount)} · المتبقي: ${formatIQD(remAmount)} (${remMonths} شهر)
+        </div>
+        <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+      </div>
+    `;
+  }).join('');
+}
+
+window.createInstallment = function () {
+  const name = document.getElementById('instNameInput').value.trim();
+  const monthlyAmount = Math.max(0, parseFloat(document.getElementById('instAmountInput').value) || 0);
+  const totalMonths = Math.max(1, parseInt(document.getElementById('instMonthsInput').value, 10) || 1);
+  const paidMonths = Math.min(totalMonths, Math.max(0, parseInt(document.getElementById('instPaidInput').value, 10) || 0));
+  if (!name || monthlyAmount <= 0) { showToast('أدخل اسم القسط والمبلغ الشهري'); return; }
+  if (!appState.installments) appState.installments = [];
+  appState.installments.push({
+    id: 'inst_' + Date.now(),
+    fundId: getActiveFund().id,
+    name,
+    monthlyAmount,
+    totalMonths,
+    paidMonths
+  });
+  saveState();
+  document.getElementById('instNameInput').value = '';
+  document.getElementById('instAmountInput').value = '';
+  document.getElementById('instMonthsInput').value = '';
+  document.getElementById('instPaidInput').value = '';
+  window.closeModal('installmentModal');
+  window.renderAll();
+  triggerHaptic(12);
+  showToast('تمت إضافة القسط بنجاح');
+};
+
+window.payInstallment = function (id) {
+  const inst = (appState.installments || []).find((i) => i.id === id);
+  if (!inst || inst.paidMonths >= inst.totalMonths) return;
+  const fund = getActiveFund();
+  inst.paidMonths += 1;
+  appState.transactions.unshift({
+    id: 'tx_inst_' + Date.now(),
+    fundId: fund.id,
+    type: 'expense',
+    amount: inst.monthlyAmount,
+    paidAmount: 0,
+    desc: `قسط: ${inst.name} (${inst.paidMonths}/${inst.totalMonths})`,
+    category: 'فواتير واشتراكات',
+    person: '',
+    tags: ['#قسط'],
+    note: '',
+    addedBy: fund.member || 'أنا',
+    createdAt: new Date().toISOString()
+  });
+  saveState();
+  window.renderAll();
+  triggerHaptic(14);
+  showToast(`تم تسجيل دفعة "${inst.name}" (${inst.paidMonths}/${inst.totalMonths})`);
+};
+
+window.deleteInstallment = function (id) {
+  appState.installments = (appState.installments || []).filter((i) => i.id !== id);
+  saveState();
+  window.renderAll();
+  triggerHaptic(12);
+  showToast('تم حذف القسط');
+};
+
 // --- SAVINGS GOALS / القاصة (#2) ---
 function renderGoals() {
   const box = document.getElementById('goalsList');
@@ -2115,6 +2341,7 @@ window.renderAll = function () {
   document.getElementById('borrowedTotal').textContent = formatIQD(sum.borrowed);
   renderBudgetBar(fund, sum.list);
   renderMonthComparison();
+  renderInstallments();
   renderGoals();
   renderArchives();
   checkDueBills();

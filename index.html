@@ -7,15 +7,19 @@
   <meta name="description" content="محفظتك يجمع مصاريفك ودخلك وديونك بالدينار العراقي في مكان واحد، مع إدخال صوتي ذكي يفهم اللهجة العراقية، صناديق متعددة، وإحصائيات أسبوعية." />
   <meta name="robots" content="index, follow" />
   <meta name="theme-color" content="#09090b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="محفظتك" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="محفظتك | تتبّع المصاريف والديون" />
   <meta property="og:description" content="سجّل مصاريفك بالصوت أو بضغطة زر بالدينار العراقي، تابع الديون، وشارك القوائم." />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2309090b'/%3E%3Crect x='3' y='3' width='58' height='58' rx='14' fill='none' stroke='%23e4e4e7' stroke-width='2.5'/%3E%3Ccircle cx='32' cy='32' r='15' fill='none' stroke='%23e4e4e7' stroke-width='2.5'/%3E%3Cpath d='M17 32 H47 M32 17 A18 18 0 0 1 32 47 M32 17 A18 18 0 0 0 32 47' fill='none' stroke='%23e4e4e7' stroke-width='2'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=35" />
+  <link rel="stylesheet" href="./styles.css?v=36" />
 </head>
 <body>
   <div class="container">
@@ -210,6 +214,7 @@
           <option value="all">كل الفئات</option>
         </select>
       </div>
+      <div id="txSearchSummary" class="search-summary-bar hidden"></div>
       <div class="tx-list" id="txList"></div>
     </section>
 
@@ -225,6 +230,13 @@
         <div id="monthCompareContent"></div>
       </div>
       <div class="stats-grid" id="statsGrid"></div>
+      <div class="panel-box" id="installmentsBox" style="margin-top:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <h3 style="margin-bottom:0;">الأقساط والجمعيات الشهرية</h3>
+          <button class="primary-btn" style="padding:6px 12px; font-size:0.78rem;" onclick="openModal('installmentModal')">+ قسط / جمعية</button>
+        </div>
+        <div id="installmentsList"></div>
+      </div>
       <div class="panel-box" id="goalsBox" style="margin-top:14px;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
           <h3 style="margin-bottom:0;">القاصة وأهداف الادخار</h3>
@@ -508,6 +520,31 @@
     </div>
   </div>
 
+  <!-- Installments / Jamiyah Modal -->
+  <div class="modal hidden" id="installmentModal" onclick="if(event.target===this) closeModal('installmentModal')">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>إضافة قسط أو جمعية شهرية</h3>
+        <button class="icon-btn" onclick="closeModal('installmentModal')">✕</button>
+      </div>
+      <label class="field-label">اسم القسط / الجمعية</label>
+      <input id="instNameInput" type="text" class="field-input" placeholder="مثال: قسط سيارة أو جمعية البيت" />
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px;">
+        <div>
+          <label class="field-label">القسط الشهري (د.ع)</label>
+          <input id="instAmountInput" type="number" min="0" step="any" class="field-input" placeholder="200000" />
+        </div>
+        <div>
+          <label class="field-label">عدد الأشهر الكلي</label>
+          <input id="instMonthsInput" type="number" min="1" max="120" class="field-input" placeholder="12" />
+        </div>
+      </div>
+      <label class="field-label">الأشهر المدفوعة مسبقاً (اختياري)</label>
+      <input id="instPaidInput" type="number" min="0" max="120" class="field-input" placeholder="0" />
+      <button class="primary-btn" style="width:100%; margin-top:14px;" onclick="createInstallment()">حفظ القسط</button>
+    </div>
+  </div>
+
   <!-- Bottom Carbon Fade -->
   <div class="bottom-ambient-fade" aria-hidden="true"></div>
 
@@ -542,6 +579,6 @@
 
   <canvas id="statementCanvas" style="display:none;"></canvas>
   <div class="toast" id="toast">تم الحفظ</div>
-  <script src="./app.js?v=35"></script>
+  <script src="./app.js?v=36"></script>
 </body>
 </html>

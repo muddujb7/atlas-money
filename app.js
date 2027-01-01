@@ -201,6 +201,7 @@ function fuzzyCorrectWord(word) {
   }
 
   const maxDist = word.length <= 4 ? 1 : 2;
+  if (word.length < 4) return word;
   let best = word;
   let bestDist = maxDist + 1;
   for (const target of FUZZY_LEXICON) {
@@ -218,15 +219,15 @@ function fuzzyCorrectText(raw) {
   let s = normalizeArabic(raw)
     .replace(/(\d),(?=\d{3}(?:\D|$))/g, '$1')
     .toLowerCase();
-  // Merge split Arabic hundreds like "خمس ميه" -> "خمسميه"
+  // Merge split Arabic hundreds like "خمس ميه" or "ب خمس ميه" -> "خمسميه" / "بخمسميه"
   s = s
-    .replace(/\b(ب)?ثلاث\s+ميه\b/g, '$1ثلاثميه')
-    .replace(/\b(ب)?اربع\s+ميه\b/g, '$1اربعميه')
-    .replace(/\b(ب)?خمس\s+ميه\b/g, '$1خمسميه')
-    .replace(/\b(ب)?ست\s+ميه\b/g, '$1ستميه')
-    .replace(/\b(ب)?سبع\s+ميه\b/g, '$1سبعميه')
-    .replace(/\b(ب)?ثمن\s+ميه\b/g, '$1ثمنميه')
-    .replace(/\b(ب)?تسع\s+ميه\b/g, '$1تسعميه');
+    .replace(/(^|\s)(ب)?\s*ثلاث\s+ميه(?=\s|$)/g, '$1$2ثلاثميه')
+    .replace(/(^|\s)(ب)?\s*اربع\s+ميه(?=\s|$)/g, '$1$2اربعميه')
+    .replace(/(^|\s)(ب)?\s*خمس\s+ميه(?=\s|$)/g, '$1$2خمسميه')
+    .replace(/(^|\s)(ب)?\s*ست\s+ميه(?=\s|$)/g, '$1$2ستميه')
+    .replace(/(^|\s)(ب)?\s*سبع\s+ميه(?=\s|$)/g, '$1$2سبعميه')
+    .replace(/(^|\s)(ب)?\s*ثمن\s+ميه(?=\s|$)/g, '$1$2ثمنميه')
+    .replace(/(^|\s)(ب)?\s*تسع\s+ميه(?=\s|$)/g, '$1$2تسعميه');
 
   return s
     .split(/(\s+)/)

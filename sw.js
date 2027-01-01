@@ -1,5 +1,5 @@
-const CACHE_NAME = 'atlas-money-v63';
-const ASSETS = ['./', './index.html', './styles.css?v=63', './app.js?v=63', './firebase-cloud.js?v=63', './firebase-applet-config.json', './manifest.json', './icon.svg'];
+const CACHE_NAME = 'atlas-money-v64';
+const ASSETS = ['./', './index.html', './styles.css?v=64', './app.js?v=64', './firebase-cloud.js?v=64', './firebase-applet-config.json', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();

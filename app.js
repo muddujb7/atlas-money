@@ -1700,12 +1700,22 @@ function setReceiptDraftPreview(dataUrl) {
   }
 }
 
+let draftReceiptOcrSrc = '';
+let autoOpenAndScanReceipt = false;
+
 window.clearReceiptDraft = function () {
+  draftReceiptOcrSrc = '';
   const inp = document.getElementById('revReceiptInput');
   if (inp) inp.value = '';
   const st = document.getElementById('revReceiptOcrStatus');
   if (st) { st.textContent = ''; st.classList.add('hidden'); }
   setReceiptDraftPreview('');
+};
+
+window.triggerReceiptScan = function () {
+  autoOpenAndScanReceipt = true;
+  const inp = document.getElementById('revReceiptInput');
+  if (inp) inp.click();
 };
 
 window.parseOcrReceiptText = function (rawText) {
@@ -1721,14 +1731,22 @@ window.parseOcrReceiptText = function (rawText) {
   const lines = cleaned.split('\n').map((l) => l.trim()).filter(Boolean);
   if (!lines.length) return null;
 
-  const totalKeyRe = /(?:المجموع|الاجمالي|الإجمالي|اجمالي|المبلغ|الصافي|المدفوع|الحساب|total|grand\s*total|amount|net|iqd|د\.?ع|دينار)/i;
+  const totalKeyRe = /(?:المجموع\s*النهائي|المجموع\s*الكلي|صافي\s*الفاتورة|المبلغ\s*المستحق|الصافي\s*للدفع|مجموع\s*الفاتورة|المجموع|الاجمالي|الإجمالي|اجمالي|المبلغ|الصافي|المدفوع|الحساب|grand\s*total|net\s*amount|amount\s*due|total|amount|net|iqd|د\.?ع|دينار)/i;
+  const ignoreLineRe = /(?:هاتف|موبايل|تلفون|tel|phone|fax|رقم\s*الفاتورة|رقم\s*الوصل|invoice\s*#|receipt\s*#|order\s*#|date|التاريخ)/i;
+
   const extractNums = (line) => {
+    if (ignoreLineRe.test(line) && !totalKeyRe.test(line)) return [];
+    // Strip dates like 2027/01/01 or 01-01-2027 and times like 14:30
+    const sanitized = line
+      .replace(/\b\d{1,4}[\/\-]\d{1,2}[\/\-]\d{1,4}\b/g, ' ')
+      .replace(/\b\d{1,2}:\d{2}(?::\d{2})?\b/g, ' ');
     const out = [];
-    const matches = line.match(/\d{1,3}(?:[,\.]\d{3})+|\d{3,8}/g) || [];
+    const matches = sanitized.match(/\d{1,3}(?:[,\.\s]\d{3})+|\d{3,8}/g) || [];
     for (const m of matches) {
-      if (/^07\d{8,9}$/.test(m)) continue; // skip Iraqi phone numbers
-      if (/^20\d{2}$/.test(m)) continue; // skip year like 2026/2027
-      const val = parseInt(m.replace(/[,\.]/g, ''), 10);
+      const compact = m.replace(/[,\.\s]/g, '');
+      if (/^(?:07\d{8,9}|9647\d{8,9})$/.test(compact)) continue; // skip Iraqi phone numbers
+      if (/^(?:19|20)\d{2}$/.test(compact)) continue; // skip calendar years
+      const val = parseInt(compact, 10);
       if (val >= 250 && val <= 100000000) out.push(val);
     }
     return out;
@@ -1742,6 +1760,14 @@ window.parseOcrReceiptText = function (rawText) {
         bestAmount = Math.max(...nums);
         break;
       }
+      // Handle cases where label is on one line and the total amount is on the very next line
+      if (i + 1 < lines.length) {
+        const nextNums = extractNums(lines[i + 1]);
+        if (nextNums.length) {
+          bestAmount = Math.max(...nextNums);
+          break;
+        }
+      }
     }
   }
   if (!bestAmount) {
@@ -1750,12 +1776,13 @@ window.parseOcrReceiptText = function (rawText) {
   }
   if (!bestAmount) return null;
 
-  // Pick merchant/title from top non-numeric, non-date lines
+  // Pick merchant/title from top meaningful non-numeric, non-date, non-phone lines
   let desc = '';
-  for (const l of lines.slice(0, 5)) {
-    const stripped = l.replace(/[\d\s\-:\/,\.]+/g, '');
-    if (stripped.length >= 3 && !totalKeyRe.test(l)) {
-      desc = l.slice(0, 50);
+  for (const l of lines.slice(0, 7)) {
+    if (ignoreLineRe.test(l) || totalKeyRe.test(l)) continue;
+    const stripped = l.replace(/[\d\s\-:\/,\.*=_+#]+/g, '');
+    if (stripped.length >= 3) {
+      desc = l.replace(/^[\*=\-_#\s]+|[\*=\-_#\s]+$/g, '').slice(0, 50);
       break;
     }
   }
@@ -1788,14 +1815,15 @@ function loadTesseractLib() {
 }
 
 window.runReceiptOcr = async function () {
-  if (!draftReceiptImg) { showToast('أرفق صورة الوصل أولاً'); return; }
+  const ocrInput = draftReceiptOcrSrc || draftReceiptImg;
+  if (!ocrInput) { showToast('أرفق صورة الوصل أولاً'); return; }
   const btn = document.getElementById('revReceiptOcrBtn');
   const st = document.getElementById('revReceiptOcrStatus');
   if (btn) btn.disabled = true;
   if (st) { st.textContent = 'جاري قراءة النص من الفاتورة...'; st.classList.remove('hidden'); }
   try {
     const Tesseract = await loadTesseractLib();
-    const res = await Tesseract.recognize(draftReceiptImg, 'ara+eng');
+    const res = await Tesseract.recognize(ocrInput, 'ara+eng');
     const text = res?.data?.text || '';
     const parsed = window.parseOcrReceiptText(text);
     if (!parsed) {
@@ -1821,13 +1849,33 @@ window.runReceiptOcr = async function () {
   }
 };
 
+function buildPreprocessedOcrImage(img) {
+  try {
+    const maxW = 1400;
+    const scale = img.width > maxW ? maxW / img.width : (img.width < 700 ? Math.min(2, 1000 / Math.max(1, img.width)) : 1);
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.width * scale);
+    c.height = Math.round(img.height * scale);
+    const ctx = c.getContext('2d');
+    ctx.filter = 'grayscale(100%) contrast(155%) brightness(106%)';
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/png');
+  } catch {
+    return '';
+  }
+}
+
 window.handleReceiptSelect = function (e) {
   const file = e?.target?.files?.[0];
-  if (!file) return;
+  if (!file) { autoOpenAndScanReceipt = false; return; }
+  const wasQuickScan = autoOpenAndScanReceipt;
+  autoOpenAndScanReceipt = false;
   const reader = new FileReader();
   reader.onload = () => {
     const img = new Image();
     img.onload = () => {
+      draftReceiptOcrSrc = buildPreprocessedOcrImage(img);
+
       const maxW = 600;
       const scale = img.width > maxW ? maxW / img.width : 1;
       const c = document.createElement('canvas');
@@ -1836,8 +1884,23 @@ window.handleReceiptSelect = function (e) {
       const ctx = c.getContext('2d');
       ctx.drawImage(img, 0, 0, c.width, c.height);
       const compressed = c.toDataURL('image/jpeg', 0.55);
+
+      if (wasQuickScan) {
+        const revBox = document.getElementById('reviewBox');
+        if (revBox && revBox.classList.contains('hidden')) {
+          window.openManualEntry();
+          document.getElementById('reviewBoxTitle').textContent = 'قراءة وصل / فاتورة';
+          revBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      }
       setReceiptDraftPreview(compressed);
-      showToast('تم إرفاق صورة الوصل — اضغط "قراءة المبلغ (OCR)" لاستخراج التفاصيل');
+
+      const curAmt = parseFloat(document.getElementById('revAmount')?.value || '0') || 0;
+      if (wasQuickScan || curAmt <= 0) {
+        window.runReceiptOcr();
+      } else {
+        showToast('تم إرفاق صورة الوصل — اضغط "قراءة المبلغ (OCR)" لتحديث المبلغ');
+      }
     };
     img.src = reader.result;
   };

@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=63" />
+  <link rel="stylesheet" href="./styles.css?v=64" />
 </head>
 <body>
   <div class="container">
@@ -133,6 +133,9 @@
           <span id="micLabel">تكلّم</span>
         </button>
         <input id="smartTextInput" type="text" dir="auto" placeholder="قل أو اكتب: شاورما 4,000 · الدخل 80 الف" oninput="updatePriceMemoryHint(this.value)" onkeydown="if(event.key==='Enter') handleVoiceCommand(this.value, false)" />
+        <button type="button" class="icon-btn" id="scanReceiptQuickBtn" onclick="triggerReceiptScan()" title="قراءة وصل / فاتورة من الصورة" aria-label="قراءة وصل">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+        </button>
         <button class="primary-btn" onclick="handleVoiceCommand(document.getElementById('smartTextInput').value, false)">+ تسجيل</button>
       </div>
       <div class="voice-status hidden" id="voiceStatus" style="justify-content:space-between; flex-wrap:wrap; gap:8px;">
@@ -479,6 +482,7 @@
       </div>
       <div class="menu-stack">
         <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); openManualEntry();">+ تسجيل معاملة يدوياً</button>
+        <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); triggerReceiptScan();">قراءة وصل / فاتورة بالكاميرا (OCR)</button>
         <button class="menu-item-btn" id="ttsMuteBtn" onclick="toggleTtsMute(); closeModal('actionsMenuModal');">تفعيل / كتم الرد الصوتي</button>
         <button class="menu-item-btn" id="floatingMicToggleBtn" onclick="toggleFloatingMic(); closeModal('actionsMenuModal');">إخفاء / إظهار المايك العائم</button>
         <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); testMicSensitivity();">فحص حساسية المايك والعزل</button>
@@ -715,7 +719,7 @@
 
   <canvas id="statementCanvas" style="display:none;"></canvas>
   <div class="toast" id="toast">تم الحفظ</div>
-  <script type="module" src="./firebase-cloud.js?v=63"></script>
-  <script src="./app.js?v=63"></script>
+  <script type="module" src="./firebase-cloud.js?v=64"></script>
+  <script src="./app.js?v=64"></script>
 </body>
 </html>

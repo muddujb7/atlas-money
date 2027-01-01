@@ -240,102 +240,196 @@ window.handleVoiceCommand = function (rawText, fromVoice = true) {
   const inputEl = document.getElementById('smartTextInput');
   if (inputEl) inputEl.value = raw;
 
-  const respond = (msg) => {
+  const replyAction = (msg) => {
     showToast(msg);
-    if (fromVoice) speakArabic(msg.replace(/[✓🔗📸⚙️📊📋🤝💼☀️🌙]/g, '').trim());
     if (inputEl) inputEl.value = '';
   };
 
-  // 1. Navigation commands
+  const replyQuestion = (msg) => {
+    showToast(msg);
+    if (fromVoice) speakArabic(msg.replace(/[✓🔗📸⚙️📊📋🤝💼☀️🌙💡🗓️]/g, '').trim());
+    if (inputEl) inputEl.value = '';
+  };
+
+  const getTopExpenseInfo = (list) => {
+    const exps = list.filter((t) => t.type === 'expense');
+    if (!exps.length) return null;
+    const byCat = {};
+    let biggest = exps[0];
+    for (const t of exps) {
+      byCat[t.category] = (byCat[t.category] || 0) + t.amount;
+      if (t.amount > biggest.amount) biggest = t;
+    }
+    const topCat = Object.entries(byCat).sort((a, b) => b[1] - a[1])[0];
+    return { topCatName: topCat[0], topCatAmount: topCat[1], biggest };
+  };
+
+  // 1. Navigation commands (silent)
   if (/^(?:افتح|روح|اعرض|عرض|انتقل\s+ل?|وديني)\s*(?:ال)?(?:معاملات|سجل|قائمه)/.test(norm) || /^(?:المعاملات|السجل)$/.test(norm)) {
     window.setTabByName('tx');
-    respond('تم فتح المعاملات');
+    replyAction('تم فتح المعاملات');
     return;
   }
   if (/^(?:افتح|روح|اعرض|عرض|انتقل\s+ل?|وديني)\s*(?:ال)?(?:ديون|تسويات)/.test(norm) || /^الديون$/.test(norm)) {
     window.setTabByName('debts');
-    respond('تم فتح الديون');
+    replyAction('تم فتح الديون');
     return;
   }
   if (/^(?:افتح|روح|اعرض|عرض|انتقل\s+ل?|وديني)\s*(?:ال)?(?:احصائيات|تقارير|مخططات)/.test(norm) || /^(?:الاحصائيات|التقارير)$/.test(norm)) {
     window.setTabByName('stats');
-    respond('تم فتح الإحصائيات');
+    replyAction('تم فتح الإحصائيات');
     return;
   }
   if (/^(?:افتح|روح|اعرض|عرض|انتقل\s+ل?|وديني)\s*(?:ال)?(?:صناديق|محافظ|نسخ)/.test(norm) || /^(?:الصناديق|المحافظ)$/.test(norm)) {
     window.setTabByName('funds');
-    respond('تم فتح الصناديق');
+    replyAction('تم فتح الصناديق');
     return;
   }
 
-  // 2. Voice Queries (Q&A)
-  if (/(?:شكد|كم|ما\s*هو|اعرض|كلي|قولي)?\s*(?:رصيدي|الرصيد|باقيلي|المتبقي)/.test(norm) && !/\d/.test(norm)) {
+  // 2. Smart Iraqi Voice Q&A (speaks back ONLY on questions)
+  if (!/\d/.test(norm)) {
     const fund = getActiveFund();
     const sum = computeFundSummary(fund.id);
-    respond(`رصيدك في ${fund.name} هو ${formatIQD(sum.balance)}`);
-    return;
-  }
-  if (/(?:شكد|كم|ما\s*هو)?\s*(?:صرفت|مصروفي|المصاريف|صرفياتي)/.test(norm) && !/\d/.test(norm)) {
-    const fund = getActiveFund();
-    const sum = computeFundSummary(fund.id);
-    if (/اليوم/.test(norm)) {
-      const todayStr = new Date().toDateString();
-      const todayExp = sum.list
-        .filter((t) => t.type === 'expense' && new Date(t.createdAt).toDateString() === todayStr)
-        .reduce((s, t) => s + t.amount, 0);
-      respond(`صرفت اليوم ${formatIQD(todayExp)}`);
-    } else {
-      respond(`مجموع مصاريفك ${formatIQD(sum.expense)}`);
+    const topInfo = getTopExpenseInfo(sum.list);
+
+    // Financial health / advice / summary
+    if (/(?:شلون\s*وضعي|وضعي\s*المالي|نصحني|نصيحه|رايك\s*بصرفي|شنو\s*وضعي|شلون\s*الميزانيه|ملخص|تحليل)/.test(norm)) {
+      const ratio = sum.income > 0 ? Math.round((sum.expense / sum.income) * 100) : 0;
+      let msg = '';
+      if (sum.balance <= 0) {
+        msg = `دير بالك، رصيدك بصندوق ${fund.name} خلصان (${formatIQD(sum.balance)}).`;
+      } else if (sum.income > 0 && ratio >= 85) {
+        msg = `وضعك حرج شوية، صارف ${ratio}% من دخلك وباقيلك ${formatIQD(sum.balance)}.`;
+      } else if (sum.income > 0) {
+        msg = `وضعك تمام، باقيلك ${formatIQD(sum.balance)} وصارف ${ratio}% من دخلك.`;
+      } else {
+        msg = `رصيدك الحالي ${formatIQD(sum.balance)} ومصاريفك ${formatIQD(sum.expense)}.`;
+      }
+      if (topInfo) msg += ` أكثر شي صارف عليه هو ${topInfo.topCatName} بـ ${formatIQD(topInfo.topCatAmount)}.`;
+      replyQuestion(msg);
+      return;
     }
-    return;
-  }
-  if (/(?:شكد|كم)?\s*(?:دخلي|وارداتي)/.test(norm) && !/\d/.test(norm)) {
-    const fund = getActiveFund();
-    const sum = computeFundSummary(fund.id);
-    respond(`مجموع دخلك ${formatIQD(sum.income)}`);
-    return;
-  }
-  if (/(?:شكد|كم)?\s*(?:مسموحلي|مسموح|اصرف اليوم|الميزانيه اليوميه)/.test(norm) && !/\d/.test(norm)) {
-    const el = document.getElementById('dailyAllowanceText');
-    const txt = el && !el.classList.contains('hidden') && el.textContent.trim()
-      ? el.textContent.trim()
-      : 'حدد موعد الراتب وسقف الميزانية لحساب المسموح يومياً';
-    respond(txt);
-    return;
+
+    // Where did my money go / top category
+    if (/(?:وين\s*راحت|على\s*شنو\s*صرفت|اكثر\s*شي\s*صرفت|اعلى\s*مصروف|اكبر\s*صرفيه)/.test(norm)) {
+      if (!topInfo) {
+        replyQuestion('بعدك ما مسجل أي مصاريف بهذا الصندوق.');
+        return;
+      }
+      replyQuestion(`أكثر شي راحت عليه فلوسك هو ${topInfo.topCatName} بمجموع ${formatIQD(topInfo.topCatAmount)}، وأكبر صرفية جانت ${topInfo.biggest.desc} بـ ${formatIQD(topInfo.biggest.amount)}.`);
+      return;
+    }
+
+    // Balance
+    if (/(?:شكد|كم|ما\s*هو|اعرض|كلي|قولي|عندي)?\s*(?:رصيدي|الرصيد|باقيلي|المتبقي|فلوسي)/.test(norm)) {
+      let msg = `رصيدك الحالي بصندوق ${fund.name} هو ${formatIQD(sum.balance)}.`;
+      if (fund.payday > 0 && sum.balance > 0) {
+        const range = getPaydayCycleRange(fund.payday);
+        if (range.daysLeft > 0) {
+          const perDay = Math.floor(sum.balance / range.daysLeft);
+          msg += ` يعني تگدر تصرف باليوم حوالي ${formatIQD(perDay)} لحد يوم الراتب.`;
+        }
+      }
+      replyQuestion(msg);
+      return;
+    }
+
+    // Expenses (today / week / total)
+    if (/(?:شكد|كم|ما\s*هو)?\s*(?:صرفت|مصروفي|المصاريف|صرفياتي)/.test(norm)) {
+      if (/اليوم/.test(norm)) {
+        const todayStr = new Date().toDateString();
+        const todayExps = sum.list.filter((t) => t.type === 'expense' && new Date(t.createdAt).toDateString() === todayStr);
+        const todayTotal = todayExps.reduce((s, t) => s + t.amount, 0);
+        if (todayTotal === 0) {
+          replyQuestion('اليوم بعدك ما صارف ولا دينار، عاشت إيدك!');
+        } else {
+          const todayTop = getTopExpenseInfo(todayExps);
+          replyQuestion(`اليوم صارف ${formatIQD(todayTotal)}${todayTop ? `، وأكثر شي على ${todayTop.biggest.desc}` : ''}.`);
+        }
+      } else if (/اسبوع|هالاسبوع/.test(norm)) {
+        const weekAgo = Date.now() - 7 * 24 * 3600 * 1000;
+        const weekTotal = sum.list
+          .filter((t) => t.type === 'expense' && new Date(t.createdAt).getTime() >= weekAgo)
+          .reduce((s, t) => s + t.amount, 0);
+        replyQuestion(`خلال آخر سبعة أيام صارف ${formatIQD(weekTotal)}.`);
+      } else {
+        replyQuestion(`مجموع مصاريفك واصل ${formatIQD(sum.expense)}${topInfo ? `، وأكثر فئة هي ${topInfo.topCatName}` : ''}.`);
+      }
+      return;
+    }
+
+    // Income
+    if (/(?:شكد|كم)?\s*(?:دخلي|وارداتي|استلمت)/.test(norm)) {
+      replyQuestion(`مجموع دخلك المسجل بصندوق ${fund.name} هو ${formatIQD(sum.income)}.`);
+      return;
+    }
+
+    // Payday
+    if (/(?:يمتى|متى|شكد\s*باقي\s*ل?|موعد)\s*(?:الراتب|راتبي)/.test(norm)) {
+      if (!fund.payday) {
+        replyQuestion('بعدك ما محدد موعد الراتب، تگدر تحدده من زر الضبط.');
+      } else {
+        const range = getPaydayCycleRange(fund.payday);
+        replyQuestion(range.daysLeft === 0
+          ? 'اليوم موعد استلام الراتب، بالبركة!'
+          : `الراتب الجاي يوم ${range.nextDateLabel}، يعني باقيلك ${range.daysLeft} يوم.`);
+      }
+      return;
+    }
+
+    // Daily allowance
+    if (/(?:شكد|كم|اكدر)?\s*(?:مسموحلي|مسموح|اصرف\s*اليوم|الميزانيه\s*اليوميه)/.test(norm)) {
+      const el = document.getElementById('dailyAllowanceText');
+      const txt = el && !el.classList.contains('hidden') && el.textContent.trim()
+        ? el.textContent.trim()
+        : 'حدد موعد الراتب حتى أحسبلك شكد تگدر تصرف باليوم.';
+      replyQuestion(txt);
+      return;
+    }
+
+    // Debts
+    if (/(?:شكد|منو)?\s*(?:الي|اطلب|عليه|يطلبني|اطلبه|الديون|ديوني)/.test(norm)) {
+      if (sum.lent === 0 && sum.borrowed === 0) {
+        replyQuestion('ما عندك أي ديون حالياً، وضعك صافي.');
+      } else {
+        replyQuestion(`إلك يم الناس ${formatIQD(sum.lent)}، وعليك للناس ${formatIQD(sum.borrowed)}.`);
+      }
+      return;
+    }
   }
 
-  // 3. Action commands
+  // 3. Action commands (silent)
   if (/^(?:امسح|احذف|شيل|تراجع\s+عن)\s*(?:اخر\s*(?:معامله|قيد|شي|عمليه))?$/.test(norm) || /^تراجع$/.test(norm)) {
     const fund = getActiveFund();
     const idx = appState.transactions.findIndex((t) => t.fundId === fund.id);
     if (idx === -1) {
-      respond('لا توجد معاملات لحذفها');
+      replyAction('لا توجد معاملات لحذفها');
       return;
     }
     const removed = appState.transactions.splice(idx, 1)[0];
     saveState();
     window.renderAll();
-    respond(`تم حذف آخر معاملة: ${removed.desc}`);
+    replyAction(`تم حذف آخر معاملة: ${removed.desc}`);
     return;
   }
   if (/(?:افتح|سوي|شارك|صور|توليد)\s*(?:ال)?(?:كشف|صوره|مشاركه)/.test(norm)) {
     window.openShareStatementImage();
-    respond('تم تجهيز صورة كشف المصاريف');
+    replyAction('تم تجهيز صورة كشف المصاريف');
     return;
   }
   if (/(?:افتح|ضبط|غير|تعديل)\s*(?:موعد\s*)?(?:الراتب|الدوره)/.test(norm) && !/\d/.test(norm)) {
     window.openPaydayModal();
-    respond('تم فتح إعدادات موعد الراتب');
+    replyAction('تم فتح إعدادات موعد الراتب');
     return;
   }
   if (/(?:افتح|ضبط|غير)\s*(?:سقف\s*)?(?:الميزانيه|السقف)/.test(norm) && !/\d/.test(norm)) {
     window.openBudgetModal();
-    respond('تم فتح سقف الميزانية');
+    replyAction('تم فتح سقف الميزانية');
     return;
   }
   if (/(?:الوضع\s*الليلي|الوضع\s*النهاري|غير\s*المظهر|بدل\s*الثيم)/.test(norm)) {
     window.toggleTheme();
-    respond('تم تبديل المظهر');
+    replyAction('تم تبديل المظهر');
     return;
   }
   const fundSwitch = norm.match(/(?:حول|انتقل|افتح\s*صندوق|غير\s*الصندوق)\s+(?:الى\s+|ل)?(.+)/);
@@ -344,12 +438,12 @@ window.handleVoiceCommand = function (rawText, fromVoice = true) {
     const match = appState.funds.find((f) => normalizeArabic(f.name).toLowerCase().includes(targetName));
     if (match) {
       window.switchFund(match.id);
-      respond(`تم التحويل إلى صندوق ${match.name}`);
+      replyAction(`تم التحويل إلى صندوق ${match.name}`);
       return;
     }
   }
 
-  // 4. Default: instant 1-step transaction save
+  // 4. Default: instant 1-step transaction save (silent — no TTS!)
   window.instantSmartSave(fromVoice);
 };
 
@@ -507,9 +601,7 @@ window.instantSmartSave = function (fromVoice = false) {
 
   if (parsedItems.length === 0) {
     window.parseAndReview();
-    const msg = 'أدخل المبلغ لإتمام الحفظ';
-    showToast(msg);
-    if (fromVoice) speakArabic(msg);
+    showToast('أدخل المبلغ لإتمام الحفظ');
     return;
   }
 
@@ -542,11 +634,9 @@ window.instantSmartSave = function (fromVoice = false) {
     const p = parsedItems[0];
     const typeAr = { income: 'دخل', expense: 'مصروف', lent: 'قرض', borrowed: 'دين' }[p.type] || 'معاملة';
     showToast(`✓ تم تسجيل ${typeAr}: ${p.desc} (${formatIQD(p.amount)})`);
-    if (fromVoice) speakArabic(`تم تسجيل ${typeAr} ${p.desc} بمبلغ ${formatIQD(p.amount)}`);
   } else {
     const total = parsedItems.reduce((s, p) => s + p.amount, 0);
     showToast(`✓ تم تسجيل ${parsedItems.length} معاملات (المجموع: ${formatIQD(total)})`);
-    if (fromVoice) speakArabic(`تم تسجيل ${parsedItems.length} معاملات بمجموع ${formatIQD(total)}`);
   }
 };
 

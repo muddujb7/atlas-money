@@ -32,7 +32,9 @@ function defaultState() {
     goals: [],
     bills: [],
     installments: [],
-    notes: []
+    notes: [],
+    voiceDict: {},
+    catMemory: {}
   };
 }
 
@@ -69,7 +71,9 @@ function loadState() {
           goals: Array.isArray(parsed.goals) ? parsed.goals : [],
           bills: Array.isArray(parsed.bills) ? parsed.bills : [],
           installments: Array.isArray(parsed.installments) ? parsed.installments : [],
-          notes: Array.isArray(parsed.notes) ? parsed.notes : []
+          notes: Array.isArray(parsed.notes) ? parsed.notes : [],
+          voiceDict: (parsed.voiceDict && typeof parsed.voiceDict === 'object') ? parsed.voiceDict : {},
+          catMemory: (parsed.catMemory && typeof parsed.catMemory === 'object') ? parsed.catMemory : {}
         };
       }
     }
@@ -137,7 +141,9 @@ window.__applyCloudState = function (data) {
     goals: Array.isArray(data.goals) ? data.goals : [],
     bills: Array.isArray(data.bills) ? data.bills : [],
     installments: Array.isArray(data.installments) ? data.installments : [],
-    notes: Array.isArray(data.notes) ? data.notes : []
+    notes: Array.isArray(data.notes) ? data.notes : [],
+    voiceDict: (data.voiceDict && typeof data.voiceDict === 'object') ? data.voiceDict : {},
+    catMemory: (data.catMemory && typeof data.catMemory === 'object') ? data.catMemory : {}
   };
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch {}
   if (typeof window.cloudWatchSharedFunds === 'function') {
@@ -312,6 +318,14 @@ function fuzzyCorrectText(raw) {
   let s = normalizeArabic(raw)
     .replace(/(\d)[,.](?=\d{3}(?:\D|$))/g, '$1')
     .toLowerCase();
+  // Apply learned personal voice dictionary (#4)
+  if (typeof appState !== 'undefined' && appState?.voiceDict) {
+    for (const [wrong, right] of Object.entries(appState.voiceDict)) {
+      if (wrong && right && s.includes(wrong)) {
+        s = s.split(wrong).join(normalizeArabic(right).toLowerCase());
+      }
+    }
+  }
   // Merge split Arabic hundreds like "خمس ميه" or "ب خمس ميه" -> "خمسميه" / "بخمسميه"
   s = s
     .replace(/(^|\s)(ب)?\s*ثلاث\s+ميه(?=\s|$)/g, '$1$2ثلاثميه')
@@ -449,9 +463,12 @@ function extractAmountFromText(raw) {
 }
 
 function suggestCategory(desc, type) {
-  const n = normalizeArabic(desc).toLowerCase();
+  const n = normalizeArabic(desc).toLowerCase().trim();
   if (type === 'lent' || type === 'borrowed') return 'ديون وتسويات';
   if (type === 'income') return 'دخل وراتب';
+  if (n && typeof appState !== 'undefined' && appState?.catMemory?.[n]) {
+    return appState.catMemory[n];
+  }
   if (/لفه|سندويش|بركر|بيتزا|تمن|مرق|شاورما|كص|فلافل|كباب|تكة|دولمة|برياني|مطعم|كافتيريا|غداء|عشاء|ريوك|فطور|قهوه|كوفي|جاي|شاي|صمون|خبز|سمك|دجاج|لحم|حلويات|بقلاوة|بقاله|سوبرماركت|اسواق|ماركت|مسواك|عصير|ببسي|مي|طلب|طلبات|توصيل|توترز|بلي\s*فود|shawarma|food|coffee|lunch/.test(n)) return 'طعام ومشروبات';
   if (/بنزين|بانزين|كاز|دهن|تكسي|تاكسي|كريم|بلي|اوبر|كيا|ستوته|توك\s*توك|نقل|سياره|كراج|غسل|بنجر|بنشر|صيانه|ميكانيك|بطاريه|تاير|fuel|taxi|uber/.test(n)) return 'نقل ومواصلات';
   if (/كارت|رصيد|اسيا|اسياسيل|زين|اثير|كورك|انترنت|نت|واي\s*فاي|برج|اشتراك|كهرباء|مولده|امبير|ايجار|ماء|ماي|فاتوره|غاز|قسط|جمعيه/.test(n)) return 'فواتير واشتراكات';
@@ -645,6 +662,26 @@ window.handleVoiceCommand = function (rawText, fromVoice = true) {
     triggerHaptic(16);
     replyAction(`تم التراجع وحذف "${removed.desc}" (${formatIQD(removed.amount)})`);
     return;
+  }
+
+  // 1b-2. Voice Quick Edit Last Transaction Amount (#5)
+  const editLastMatch = norm.match(/^(?:غير|عدل|خلي|بدل)\s*(?:ال)?(?:مبلغ|سعر)(?:\s*(?:ال)?معامله\s*(?:ال)?اخيره|\s*اخر\s*معامله)?\s*(?:الى|ل|ب)?\s*(.+)$/);
+  if (editLastMatch) {
+    const newAmt = extractAmountFromText(editLastMatch[1]);
+    if (newAmt > 0) {
+      const fund = getActiveFund();
+      const lastTx = appState.transactions.find((t) => t.fundId === fund.id);
+      if (!lastTx) {
+        replyAction('ماكو معاملة لتعديلها');
+        return;
+      }
+      lastTx.amount = newAmt;
+      saveState();
+      window.renderAll();
+      triggerHaptic(12);
+      replyAction(`تم تعديل مبلغ "${lastTx.desc}" إلى ${formatIQD(newAmt)}`);
+      return;
+    }
   }
 
   // 1c. Pay Installment via Voice (e.g. "ادفع قسط السيارة")
@@ -975,9 +1012,11 @@ window.handleVoiceCommand = function (rawText, fromVoice = true) {
   window.instantSmartSave(fromVoice);
 };
 
-// --- MULTI-ITEM SPLITTER FOR CONTINUOUS SPEECH/TEXT ---
+// --- MULTI-ITEM SPLITTER FOR CONTINUOUS SPEECH/TEXT (#7) ---
 function splitMultiTransactions(raw) {
-  const cleaned = String(raw ?? '').trim();
+  const cleaned = String(raw ?? '')
+    .replace(/\s+(?:ثم|وبعدها|وهم|كذلك)\s+/g, '\n')
+    .trim();
   if (!cleaned) return [];
   const coarse = cleaned.split(/[\n،,]+/).map((s) => s.trim()).filter(Boolean);
   const amountWords = Object.keys(WORD_NUMS).map((w) => `ب?${w}`).join('|');
@@ -985,7 +1024,7 @@ function splitMultiTransactions(raw) {
   const unitTail = `(?:\\s*(?:الف|الاف|الوف|مليون|دينار|د\\.ع|k))?`;
   const amtPattern = new RegExp(
     `(?:^|\\s)(` +
-      `\\d+(?:[.,]\\d+)?${unitTail}${fracTail}` +
+      `(?:ب)?\\d+(?:[.,]\\d+)?${unitTail}${fracTail}` +
       `|(?:ب)?(?:${amountWords})(?:\\s+و\\s*(?:${amountWords}))?(?:\\s*(?:الف|الاف|الوف))?${fracTail}` +
       `|(?:ب)?(?:ميه|مائه|ميتين|مئتين|ثلاثميه|اربعميه|خمسميه|ستميه|سبعميه|ثمنميه|تسعميه|الفين|الف|ثلاث\\s*ارباع|تلث\\s*اربع|تلت\\s*اربع|الا\\s*ربع|اله\\s*ربع|ربع|نص|نصف)${fracTail}` +
     `)(?=$|\\s)`,
@@ -1003,7 +1042,7 @@ function splitMultiTransactions(raw) {
     for (const m of matches) {
       const end = m.index + m[0].length;
       let part = normChunk.slice(cursor, end).trim();
-      if (cursor > 0) part = part.replace(/^و(?:\s+|(?=[اب]))/, '').trim();
+      if (cursor > 0) part = part.replace(/^و(?:\s+|(?=[ابدتس]))/, '').trim();
       if (part) results.push(part);
       cursor = end;
     }
@@ -1018,17 +1057,72 @@ function splitMultiTransactions(raw) {
 let wantListening = false;
 let finalVoiceTranscript = '';
 
+let audioMeterCtx = null;
+let audioMeterStream = null;
+let audioMeterRaf = null;
+let continuousVoiceMode = false;
+
+window.toggleContinuousVoice = function (enabled) {
+  continuousVoiceMode = !!enabled;
+  showToast(continuousVoiceMode ? 'تم تفعيل وضع التسجيل المتواصل' : 'تم إيقاف الوضع المتواصل');
+};
+
+function startVoiceMeter(stream) {
+  stopVoiceMeter(false);
+  audioMeterStream = stream || null;
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC || !stream) return;
+    audioMeterCtx = new AC();
+    const src = audioMeterCtx.createMediaStreamSource(stream);
+    const analyser = audioMeterCtx.createAnalyser();
+    analyser.fftSize = 64;
+    src.connect(analyser);
+    const data = new Uint8Array(analyser.frequencyBinCount);
+    const bars = Array.from(document.querySelectorAll('#voiceWaveMeter span'));
+    const tick = () => {
+      if (!audioMeterCtx || !bars.length) return;
+      analyser.getByteFrequencyData(data);
+      for (let i = 0; i < bars.length; i++) {
+        const v = data[i * 2 + 1] || 0;
+        const h = Math.max(4, Math.min(22, Math.round((v / 255) * 20) + 4));
+        bars[i].style.height = h + 'px';
+      }
+      audioMeterRaf = requestAnimationFrame(tick);
+    };
+    tick();
+  } catch {}
+}
+
+function stopVoiceMeter(stopTracks = true) {
+  if (audioMeterRaf) {
+    cancelAnimationFrame(audioMeterRaf);
+    audioMeterRaf = null;
+  }
+  if (audioMeterCtx) {
+    try { audioMeterCtx.close(); } catch {}
+    audioMeterCtx = null;
+  }
+  if (stopTracks && audioMeterStream) {
+    try { audioMeterStream.getTracks().forEach((tr) => tr.stop()); } catch {}
+    audioMeterStream = null;
+  }
+}
+
 function setVoiceUiState(active) {
   const btn = document.getElementById('micBtn');
   const orbBtn = document.getElementById('bnavMicBtn');
   const fabBtn = document.getElementById('floatingMicFab');
   const statusEl = document.getElementById('voiceStatus');
   const micLabel = document.getElementById('micLabel');
+  const liveEl = document.getElementById('voiceLivePreview');
   if (btn) btn.classList.toggle('listening', active);
   if (orbBtn) orbBtn.classList.toggle('listening', active);
   if (fabBtn) fabBtn.classList.toggle('listening', active);
   if (micLabel) micLabel.textContent = active ? 'إيقاف وحفظ' : 'تكلّم';
   if (statusEl) statusEl.classList.toggle('hidden', !active);
+  if (active && liveEl) liveEl.textContent = 'جاري الاستماع...';
+  if (!active) stopVoiceMeter(true);
   if (active) triggerHaptic(10);
 }
 
@@ -1117,7 +1211,19 @@ function clearSilenceTimer() {
   }
 }
 
-// --- VOICE RECOGNITION (ar-IQ, HIGH-SENSITIVITY + SILENCE AUTO-SAVE) ---
+window.cancelVoiceInput = function () {
+  clearSilenceTimer();
+  wantListening = false;
+  isListening = false;
+  finalVoiceTranscript = '';
+  const inputEl = document.getElementById('smartTextInput');
+  if (inputEl) inputEl.value = '';
+  try { if (recognition) recognition.abort(); } catch {}
+  setVoiceUiState(false);
+  showToast('تم إلغاء التسجيل الصوتي');
+};
+
+// --- VOICE RECOGNITION (ar-IQ, HIGH-SENSITIVITY + AUDIO METER + CONTINUOUS + HOLD-TO-TALK) ---
 window.toggleVoiceInput = async function () {
   // Immediately silence any active voice assistant speech when mic is tapped
   try {
@@ -1147,13 +1253,13 @@ window.toggleVoiceInput = async function () {
     return;
   }
 
-  // Pre-warm audio hardware with AutoGainControl + NoiseSuppression for higher sensitivity
+  // Pre-warm audio hardware + start live AudioContext level meter
+  let micStream = null;
   try {
     if (navigator?.mediaDevices?.getUserMedia) {
-      const stream = await navigator.mediaDevices.getUserMedia({
+      micStream = await navigator.mediaDevices.getUserMedia({
         audio: { autoGainControl: true, noiseSuppression: true, echoCancellation: true }
       });
-      stream.getTracks().forEach((tr) => tr.stop());
     }
   } catch {}
 
@@ -1164,6 +1270,7 @@ window.toggleVoiceInput = async function () {
   const inputEl = document.getElementById('smartTextInput');
   if (inputEl) inputEl.value = '';
   setVoiceUiState(true);
+  if (micStream) startVoiceMeter(micStream);
 
   const ua = (navigator && navigator.userAgent) || '';
   const isSafariOrIOS = /iP(hone|ad|od)/.test(ua) || (/Safari/.test(ua) && !/Chrome|CriOS|Edg|FxiOS/.test(ua));
@@ -1189,19 +1296,47 @@ window.toggleVoiceInput = async function () {
         }
       }
       const combined = `${finalVoiceTranscript} ${interim}`.trim();
-      if (inputEl) {
-        inputEl.value = combined;
+      const normCombined = normalizeArabic(combined).toLowerCase();
+
+      // Voice Cancel command (#3)
+      if (/(?:^|\s)(?:الغاء|كنسل|لا\s*تسجل)$/.test(normCombined)) {
+        window.cancelVoiceInput();
+        return;
       }
+
+      // Stop continuous mode phrase
+      if (continuousVoiceMode && /(?:^|\s)(?:خلاص|انتهيت|وقف)$/.test(normCombined)) {
+        const cleanBeforeStop = combined.replace(/(?:خلاص|انتهيت|وقف)\s*$/i, '').trim();
+        wantListening = false;
+        isListening = false;
+        setVoiceUiState(false);
+        try { if (recognition) recognition.stop(); } catch {}
+        if (cleanBeforeStop) window.handleVoiceCommand(cleanBeforeStop, true);
+        else showToast('تم إيقاف التسجيل المتواصل');
+        return;
+      }
+
+      if (inputEl) inputEl.value = combined;
+      const liveEl = document.getElementById('voiceLivePreview');
+      if (liveEl) liveEl.textContent = combined || 'جاري الاستماع...';
+
       if (!isSafariOrIOS && wantListening && combined) {
         clearSilenceTimer();
         silenceAutoSaveTimer = setTimeout(() => {
           if (!wantListening) return;
-          wantListening = false;
-          isListening = false;
-          setVoiceUiState(false);
-          try { if (recognition) recognition.stop(); } catch {}
           const textToSave = ((inputEl && inputEl.value) || finalVoiceTranscript || '').trim();
-          if (textToSave) window.handleVoiceCommand(textToSave, true);
+          if (continuousVoiceMode) {
+            finalVoiceTranscript = '';
+            if (inputEl) inputEl.value = '';
+            if (liveEl) liveEl.textContent = 'تم الحفظ — تكلّم بالمعاملة التالية...';
+            if (textToSave) window.handleVoiceCommand(textToSave, true);
+          } else {
+            wantListening = false;
+            isListening = false;
+            setVoiceUiState(false);
+            try { if (recognition) recognition.stop(); } catch {}
+            if (textToSave) window.handleVoiceCommand(textToSave, true);
+          }
         }, 2100);
       }
     };
@@ -1265,6 +1400,34 @@ window.toggleVoiceInput = async function () {
 
   startSession();
 };
+
+// Hold-to-Talk (Press & Hold > 350ms like WhatsApp voice note, release to save) (#2)
+(function initHoldToTalkMic() {
+  if (typeof document === 'undefined') return;
+  ['micBtn', 'bnavMicBtn'].forEach((id) => {
+    const btn = document.getElementById(id);
+    if (!btn) return;
+    let pressStart = 0;
+    let holdTimer = null;
+    btn.addEventListener('pointerdown', () => {
+      pressStart = Date.now();
+      holdTimer = setTimeout(() => {
+        if (!wantListening && !isListening) {
+          window.toggleVoiceInput();
+        }
+      }, 360);
+    });
+    const finishHold = () => {
+      if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+      const heldMs = Date.now() - pressStart;
+      if (heldMs >= 360 && (wantListening || isListening)) {
+        window.toggleVoiceInput();
+      }
+    };
+    btn.addEventListener('pointerup', finishHold);
+    btn.addEventListener('pointercancel', () => { if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; } });
+  });
+})();
 
 // --- INSTANT 1-STEP SAVE (SUPPORTS MULTIPLE ITEMS IN ONE SENTENCE) ---
 window.instantSmartSave = function (fromVoice = false) {
@@ -1613,6 +1776,12 @@ window.saveReviewedEntry = function () {
   if (editId) {
     const existing = appState.transactions.find((t) => t.id === editId);
     if (existing) {
+      const oldKey = normalizeArabic(existing.desc || '').toLowerCase().trim();
+      const newDescClean = normalizeArabic(desc).toLowerCase().trim();
+      if (oldKey && newDescClean && oldKey !== newDescClean && oldKey.split(/\s+/).length <= 3 && newDescClean.split(/\s+/).length <= 3) {
+        if (!appState.voiceDict) appState.voiceDict = {};
+        appState.voiceDict[oldKey] = desc;
+      }
       Object.assign(existing, { type, amount, desc, category, person, tags, note, receiptImg });
     }
   } else {
@@ -1631,6 +1800,15 @@ window.saveReviewedEntry = function () {
       addedBy: fund.member || 'أنا',
       createdAt: new Date().toISOString()
     });
+  }
+
+  // Learn user's preferred category for this description (#6)
+  if (type === 'expense' && desc && category) {
+    const descKey = normalizeArabic(desc).toLowerCase().trim();
+    if (descKey && descKey !== 'معامله') {
+      if (!appState.catMemory) appState.catMemory = {};
+      appState.catMemory[descKey] = category;
+    }
   }
 
   if (pinQuick) {

@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=48" />
+  <link rel="stylesheet" href="./styles.css?v=49" />
 </head>
 <body>
   <div class="container">
@@ -136,9 +136,19 @@
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>
         </button>
       </div>
-      <div class="voice-status hidden" id="voiceStatus">
-        <span class="voice-wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></span>
-        <span>جاري الاستماع... يحفظ تلقائياً عند السكوت أو بالضغط</span>
+      <div class="voice-status hidden" id="voiceStatus" style="justify-content:space-between; flex-wrap:wrap; gap:8px;">
+        <div style="display:flex; align-items:center; gap:8px; min-width:0; flex:1;">
+          <span class="voice-wave" id="voiceWaveMeter" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></span>
+          <span id="voiceLivePreview" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">جاري الاستماع...</span>
+        </div>
+        <button type="button" class="icon-btn" style="padding:3px 9px; font-size:0.74rem; color:var(--danger);" onclick="cancelVoiceInput()">إلغاء</button>
+      </div>
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-top:6px; flex-wrap:wrap;">
+        <label class="toggle-inline" style="font-size:0.75rem; color:var(--muted);">
+          <input type="checkbox" id="continuousVoiceToggle" onchange="toggleContinuousVoice(this.checked)" />
+          <span>وضع التسجيل المتواصل</span>
+        </label>
+        <span style="font-size:0.72rem; color:var(--muted);">تلميح: اضغط واستمر على المايك مثل البصمة، أو قل "تراجع" / "إلغاء"</span>
       </div>
       <div class="price-memory-hint hidden" id="priceMemoryHint"></div>
 
@@ -680,7 +690,7 @@
 
   <canvas id="statementCanvas" style="display:none;"></canvas>
   <div class="toast" id="toast">تم الحفظ</div>
-  <script type="module" src="./firebase-cloud.js?v=48"></script>
-  <script src="./app.js?v=48"></script>
+  <script type="module" src="./firebase-cloud.js?v=49"></script>
+  <script src="./app.js?v=49"></script>
 </body>
 </html>

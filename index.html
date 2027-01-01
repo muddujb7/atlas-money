@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <title>أطلس | تتبّع المصاريف والديون</title>
+  <meta name="description" content="أطلس يجمع مصاريفك ودخلك وديونك في مكان واحد، بالعربية أولاً — مع إدخال صوتي ذكي يفهم اللهجة العراقية، صناديق متعددة العملات، وإحصائيات أسبوعية." />
+  <meta name="robots" content="index, follow" />
+  <meta name="theme-color" content="#0a0f1a" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="أطلس | تتبّع المصاريف والديون" />
+  <meta property="og:description" content="سجّل مصاريفك بالصوت أو بضغطة زر، تابع الديون، وشارك القوائم بعملات متعددة." />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230a0f1a'/%3E%3Crect x='3' y='3' width='58' height='58' rx='14' fill='none' stroke='%2310b981' stroke-width='2.5'/%3E%3Ccircle cx='32' cy='32' r='15' fill='none' stroke='%2310b981' stroke-width='2.5'/%3E%3Cpath d='M17 32 H47 M32 17 A18 18 0 0 1 32 47 M32 17 A18 18 0 0 0 32 47' fill='none' stroke='%2310b981' stroke-width='2'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css?v=1" />
+</head>
+<body>
+  <div class="container">
+    <header class="top-header">
+      <div class="brand-wrap">
+        <div class="brand-logo" aria-hidden="true">🌐</div>
+        <div>
+          <h1>أطلس <span class="emerald-accent">المالي</span></h1>
+          <p>تتبّع المصاريف والدخل والديون · بالعربية أولاً</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <select id="activeFundSelect" class="glass-select" onchange="switchFund(this.value)" aria-label="اختر الصندوق"></select>
+        <button class="icon-btn" onclick="openModal('newFundModal')" title="إضافة صندوق جديد">+ صندوق</button>
+        <button class="icon-btn" onclick="shareActiveFund()" title="مشاركة القائمة">🔗 مشاركة</button>
+        <button class="icon-btn" id="themeToggleBtn" onclick="toggleTheme()">☀️ فاتح</button>
+      </div>
+    </header>
+
+    <!-- Balance & Summary Card -->
+    <section class="summary-card">
+      <div class="summary-top">
+        <div>
+          <span class="label-muted" id="fundSubtitle">رصيد الصندوق الحالي</span>
+          <div class="balance-amount" id="balanceDisplay">0 د.ع</div>
+        </div>
+        <button class="glass-pill" onclick="openBalanceMatch()">⚖️ مطابقة الرصيد</button>
+      </div>
+      <div class="summary-stats">
+        <div class="stat-box income">
+          <span>الدخل</span>
+          <strong id="incomeTotal">0</strong>
+        </div>
+        <div class="stat-box expense">
+          <span>المصاريف</span>
+          <strong id="expenseTotal">0</strong>
+        </div>
+        <div class="stat-box lent">
+          <span>لك (أقرضت)</span>
+          <strong id="lentTotal">0</strong>
+        </div>
+        <div class="stat-box borrowed">
+          <span>عليك (اقترضت)</span>
+          <strong id="borrowedTotal">0</strong>
+        </div>
+      </div>
+    </section>
+
+    <!-- Voice & Smart Entry Card -->
+    <section class="smart-entry-card">
+      <div class="smart-entry-row">
+        <button class="mic-btn" id="micBtn" onclick="toggleVoiceInput()" title="اضغط وتحدث باللهجة العراقية أو العربية">
+          <span id="micIcon">🎤</span>
+          <span id="micLabel">تكلّم</span>
+        </button>
+        <input id="smartTextInput" type="text" dir="auto" placeholder="قل أو اكتب: شاورما بأربعة آلاف · بنزين 20 الف · قرضت علي 50 الف..." onkeydown="if(event.key==='Enter') parseAndReview()" />
+        <button class="primary-btn" onclick="parseAndReview()">تحليل</button>
+        <button class="icon-btn" onclick="openManualEntry()">+ يدوي</button>
+      </div>
+      <div class="voice-status hidden" id="voiceStatus">🎙️ جاري الاستماع... تكلّم الآن (مثلاً: شاورما بأربعة آلاف)</div>
+
+      <!-- Review Before Save Box -->
+      <div class="review-box hidden" id="reviewBox">
+        <div class="review-head">
+          <strong>مراجعة المعاملة قبل الحفظ</strong>
+          <button class="icon-btn" onclick="closeReviewBox()">✕</button>
+        </div>
+        <div class="review-grid">
+          <div>
+            <label>النوع</label>
+            <select id="revType" class="field-input" onchange="toggleReviewPerson()">
+              <option value="expense">مصروف</option>
+              <option value="income">دخل</option>
+              <option value="lent">أقرضت (لك)</option>
+              <option value="borrowed">اقترضت (عليك)</option>
+            </select>
+          </div>
+          <div>
+            <label>المبلغ</label>
+            <input id="revAmount" type="number" min="0" step="any" class="field-input" />
+          </div>
+          <div>
+            <label>الوصف</label>
+            <input id="revDesc" type="text" class="field-input" />
+          </div>
+          <div>
+            <label>الفئة</label>
+            <select id="revCat" class="field-input"></select>
+          </div>
+          <div id="revPersonWrap" class="hidden">
+            <label>اسم الشخص (للدين)</label>
+            <input id="revPerson" type="text" class="field-input" placeholder="مثال: علي" />
+          </div>
+          <div>
+            <label>تاغات (مفصولة بمسافة)</label>
+            <input id="revTags" type="text" class="field-input" placeholder="#غداء #عمل" />
+          </div>
+        </div>
+        <input id="revNote" type="text" class="field-input" placeholder="ملاحظة إضافية (اختياري)..." style="margin-top:8px;" />
+        <div class="review-actions">
+          <button class="primary-btn" onclick="saveReviewedEntry()">✓ حفظ المعاملة</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Navigation Tabs -->
+    <nav class="tabs-bar" aria-label="أقسام أطلس">
+      <button class="tab-btn active" onclick="setTab('tx', this)">المعاملات (<span id="cnt-tx">0</span>)</button>
+      <button class="tab-btn" onclick="setTab('debts', this)">الديون (<span id="cnt-debts">0</span>)</button>
+      <button class="tab-btn" onclick="setTab('stats', this)">الإحصائيات</button>
+      <button class="tab-btn" onclick="setTab('funds', this)">الصناديق والمشاركة</button>
+    </nav>
+
+    <!-- Transactions Tab -->
+    <section id="tab-tx">
+      <div class="filters-row">
+        <input id="txSearch" type="search" class="field-input" placeholder="🔍 ابحث بالوصف أو #التاغ..." oninput="renderTransactions()" />
+        <select id="txDateFilter" class="field-input" style="max-width:170px;" onchange="renderTransactions()">
+          <option value="all">كل الأوقات</option>
+          <option value="today">اليوم</option>
+          <option value="week">هذا الأسبوع</option>
+          <option value="month">هذا الشهر</option>
+        </select>
+        <select id="txCatFilter" class="field-input" style="max-width:170px;" onchange="renderTransactions()">
+          <option value="all">كل الفئات</option>
+        </select>
+      </div>
+      <div class="tx-list" id="txList"></div>
+    </section>
+
+    <!-- Debts Tab -->
+    <section id="tab-debts" class="hidden">
+      <div class="debts-list" id="debtsList"></div>
+    </section>
+
+    <!-- Statistics Tab -->
+    <section id="tab-stats" class="hidden">
+      <div class="stats-grid" id="statsGrid"></div>
+    </section>
+
+    <!-- Funds & Sharing Tab -->
+    <section id="tab-funds" class="hidden">
+      <div class="funds-grid" id="fundsGrid"></div>
+      <div class="backup-card">
+        <h3>النسخ الاحتياطي وتصدير البيانات</h3>
+        <p>لا إعلانات ولا تتبّع — بياناتك محفوظة على جهازك ويمكنك تصديرها أو استيرادها بأي وقت.</p>
+        <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:12px;">
+          <button class="icon-btn" onclick="exportCsv()">📊 تصدير CSV (إكسل)</button>
+          <button class="icon-btn" onclick="exportJsonBackup()">⬇️ حفظ نسخة JSON</button>
+          <label class="icon-btn" style="cursor:pointer;">
+            ⬆️ استيراد نسخة JSON
+            <input type="file" accept=".json" style="display:none;" onchange="importJsonBackup(event)" />
+          </label>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- New Fund Modal -->
+  <div class="modal hidden" id="newFundModal" onclick="if(event.target===this) closeModal('newFundModal')">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>إنشاء صندوق / قائمة جديدة</h3>
+        <button class="icon-btn" onclick="closeModal('newFundModal')">✕</button>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <input id="newFundName" type="text" class="field-input" placeholder="اسم الصندوق (مثال: مصاريف البيت، السفر، العمل)" />
+        <select id="newFundCurrency" class="field-input">
+          <option value="IQD">دينار عراقي (د.ع)</option>
+          <option value="USD">دولار أمريكي ($)</option>
+          <option value="EUR">يورو (€)</option>
+          <option value="SAR">ريال سعودي (ر.س)</option>
+        </select>
+        <input id="newFundMember" type="text" class="field-input" placeholder="اسمك في القائمة المشتركة (اختياري)" />
+        <button class="primary-btn" onclick="createFund()">إنشاء الصندوق</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Debt Partial Payment Modal -->
+  <div class="modal hidden" id="payDebtModal" onclick="if(event.target===this) closeModal('payDebtModal')">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>تسديد دفعة من الدين</h3>
+        <button class="icon-btn" onclick="closeModal('payDebtModal')">✕</button>
+      </div>
+      <p id="payDebtInfo" style="font-size:0.88rem; color:var(--muted); margin-bottom:10px;"></p>
+      <input id="payDebtId" type="hidden" />
+      <input id="payDebtAmount" type="number" min="0" step="any" class="field-input" placeholder="المبلغ المسدد" style="margin-bottom:8px;" />
+      <div id="payDebtRemaining" style="font-size:0.84rem; color:var(--accent); font-weight:700; margin-bottom:12px;"></div>
+      <button class="primary-btn" style="width:100%;" onclick="confirmDebtPayment()">تأكيد التسديد</button>
+    </div>
+  </div>
+
+  <!-- Balance Match Modal -->
+  <div class="modal hidden" id="balanceMatchModal" onclick="if(event.target===this) closeModal('balanceMatchModal')">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>⚖️ مطابقة الرصيد مع جيبك / حسابك</h3>
+        <button class="icon-btn" onclick="closeModal('balanceMatchModal')">✕</button>
+      </div>
+      <p id="matchCurrentInfo" style="font-size:0.88rem; color:var(--muted); margin-bottom:10px;"></p>
+      <input id="actualPocketInput" type="number" step="any" class="field-input" placeholder="المبلغ الفعلي الموجود عندك الآن" style="margin-bottom:12px;" />
+      <button class="primary-btn" style="width:100%;" onclick="applyBalanceMatch()">تسجيل تسوية الرصيد تلقائياً</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">تم الحفظ ✓</div>
+  <script src="./app.js?v=1"></script>
+</body>
+</html>

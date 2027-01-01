@@ -112,6 +112,10 @@ function formatIQD(num) {
 // --- IRAQI & ARABIC SMART VOICE/TEXT PARSER (IQD) ---
 function normalizeArabic(s) {
   return String(s ?? '')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+    .replace(/\u00A0/g, ' ')
+    .replace(/\u066C/g, ',')
+    .replace(/\u066B/g, '.')
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
     .replace(/[\u064B-\u065F\u0670]/g, '')
     .replace(/[أإآ]/g, 'ا')
@@ -266,7 +270,7 @@ function extractAmountFromText(raw) {
     return 1000000;
   }
 
-  const numK = norm.match(/(\d+(?:[.,]\d+)?)\s*(?:الف|الاف|k)(?=$|[\s.,،!؟])/);
+  const numK = norm.match(/(\d+(?:[.,]\d+)?)\s*(?:الف|الاف|الوف|الفا|الفه|k)(?=$|[\s.,،!؟])/);
   if (numK) {
     const base = parseFloat(numK[1].replace(',', '.'));
     const half = /ونص/.test(norm) ? 500 : 0;
@@ -274,7 +278,7 @@ function extractAmountFromText(raw) {
   }
 
   if (/الفين/.test(norm)) return 2000;
-  const wordMatches = norm.match(/(?:^|\s|ب)([ا-ي]+)(?:\s+و\s*([ا-ي]+))?\s*(?:الف|الاف)(?:\s|$)/);
+  const wordMatches = norm.match(/(?:^|\s|ب)([ا-ي]+)(?:\s+و\s*([ا-ي]+))?\s*(?:الف|الاف|الوف)(?:\s|$)/);
   if (wordMatches) {
     const w1 = WORD_NUMS[wordMatches[1]] || 0;
     const w2 = wordMatches[2] ? (WORD_NUMS[wordMatches[2]] || 0) : 0;
@@ -284,7 +288,11 @@ function extractAmountFromText(raw) {
   if (/(?:^|\s)الف(?:\s|$)/.test(norm)) return /ونص/.test(norm) ? 1500 : 1000;
 
   const plainNum = norm.match(/(\d+(?:[.,]\d+)?)/);
-  if (plainNum) return parseFloat(plainNum[1].replace(',', '.'));
+  if (plainNum) {
+    const val = parseFloat(plainNum[1].replace(',', '.'));
+    if (val > 0 && val < 100 && !/\bدينار\b/.test(norm)) return val * 1000;
+    return val;
+  }
 
   for (const [w, val] of Object.entries(WORD_NUMS)) {
     if (new RegExp(`(?:^|\\s|ب)${w}(?:\\s|$)`).test(norm)) {
@@ -645,7 +653,8 @@ function splitMultiTransactions(raw) {
     let cursor = 0;
     for (const m of matches) {
       const end = m.index + m[0].length;
-      const part = normChunk.slice(cursor, end).replace(/^\s*و\s+/, '').trim();
+      let part = normChunk.slice(cursor, end).trim();
+      if (cursor > 0) part = part.replace(/^و(?:\s+|(?=ا))/, '').trim();
       if (part) results.push(part);
       cursor = end;
     }

@@ -2699,12 +2699,6 @@ window.shareGeneratedStatement = async function () {
 populateCategorySelects();
 window.renderAll();
 
-try {
-  if (!localStorage.getItem('atlas_notice_seen_v1')) {
-    window.openModal('storageNoticeModal');
-  }
-} catch {}
-
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch(() => {});

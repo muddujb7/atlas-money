@@ -1006,18 +1006,25 @@ body.light .modal-box {
     width: 100%;
   }
   .brand-wrap {
-    gap: 8px;
+    gap: 7px;
     min-width: 0;
+    flex-shrink: 0;
   }
   .header-actions {
     display: flex;
     align-items: center;
     gap: 4px;
     flex-wrap: nowrap;
-    flex-shrink: 0;
+    flex-shrink: 1;
+    min-width: 0;
   }
   .glass-select {
-    max-width: 92px;
+    max-width: 86px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #cloudAuthBtn {
+    max-width: 78px;
     overflow: hidden;
     text-overflow: ellipsis;
   }
@@ -1282,4 +1289,26 @@ body.light .modal-box {
 
 .tx-card.swiping {
   transition: none !important;
+}
+
+.site-credit-footer {
+  margin: 24px auto 12px;
+  padding: 11px 18px;
+  text-align: center;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--muted);
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  max-width: 420px;
+}
+
+.site-credit-footer span {
+  background: linear-gradient(135deg, #818cf8 0%, #22d3ee 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  font-weight: 900;
+  letter-spacing: 0.2px;
 }

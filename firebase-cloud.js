@@ -67,7 +67,7 @@ function updateAuthUi(user) {
     if (outBtn) outBtn.classList.remove('hidden');
   } else {
     if (btn) {
-      btn.textContent = 'تسجيل الدخول';
+      btn.textContent = 'دخول';
       btn.title = 'تسجيل الدخول بحساب Google لمزامنة بياناتك';
       btn.classList.remove('signed-in');
     }

@@ -1069,27 +1069,60 @@ body.light .modal-box {
   .toast {
     bottom: 84px;
   }
+  .bottom-ambient-fade {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 98px;
+    z-index: 85;
+    pointer-events: none;
+    background: linear-gradient(
+      to top,
+      rgba(9, 9, 11, 0.98) 22%,
+      rgba(99, 102, 241, 0.16) 55%,
+      rgba(6, 182, 212, 0.08) 78%,
+      transparent 100%
+    );
+    background-size: 200% 200%;
+    animation: bottomAmbientShift 5s ease-in-out infinite alternate;
+  }
+  body.light .bottom-ambient-fade {
+    background: linear-gradient(
+      to top,
+      rgba(244, 244, 245, 0.98) 22%,
+      rgba(99, 102, 241, 0.12) 58%,
+      rgba(6, 182, 212, 0.06) 80%,
+      transparent 100%
+    );
+    background-size: 200% 200%;
+  }
+  @keyframes bottomAmbientShift {
+    0% { background-position: 0% 100%; opacity: 0.92; }
+    50% { background-position: 50% 65%; opacity: 1; }
+    100% { background-position: 100% 100%; opacity: 0.92; }
+  }
   .mobile-bottom-nav {
     position: fixed;
-    bottom: 10px;
+    bottom: 12px;
     left: 14px;
     right: 14px;
     z-index: 90;
-    background: rgba(15, 15, 18, 0.92);
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    border-radius: 20px;
+    background: rgba(15, 15, 18, 0.82);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 22px;
     padding: 6px 14px;
     display: flex;
     justify-content: space-around;
     align-items: center;
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.14);
   }
   body.light .mobile-bottom-nav {
-    background: rgba(255, 255, 255, 0.96);
-    border-color: rgba(24, 24, 27, 0.1);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
+    background: rgba(255, 255, 255, 0.88);
+    border-color: rgba(24, 24, 27, 0.12);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
   }
   .bnav-btn {
     background: transparent;
@@ -1098,44 +1131,94 @@ body.light .modal-box {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 2px;
-    font-size: 1rem;
+    gap: 3px;
+    font-size: 0.95rem;
     font-weight: 700;
     cursor: pointer;
-    padding: 4px 10px;
+    padding: 2px 10px;
   }
-  .bnav-btn span {
+  .bnav-icon-glass {
+    width: 38px;
+    height: 30px;
+    border-radius: 11px;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.03));
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.22);
+    transition: border-color 0.2s, background-color 0.2s;
+  }
+  body.light .bnav-icon-glass {
+    background: linear-gradient(135deg, rgba(24, 24, 27, 0.06), rgba(24, 24, 27, 0.02));
+    border-color: rgba(24, 24, 27, 0.12);
+  }
+  .bnav-btn.active .bnav-icon-glass {
+    border-color: rgba(255, 255, 255, 0.42);
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.08));
+  }
+  body.light .bnav-btn.active .bnav-icon-glass {
+    border-color: rgba(24, 24, 27, 0.3);
+    background: linear-gradient(135deg, rgba(24, 24, 27, 0.12), rgba(24, 24, 27, 0.04));
+  }
+  .bnav-btn span:last-child {
     font-size: 0.68rem;
   }
   .bnav-btn.active {
     color: var(--accent);
   }
   .bnav-mic {
-    width: 48px;
-    height: 48px;
-    margin-top: -12px;
+    width: 50px;
+    height: 50px;
+    margin-top: -14px;
     border-radius: 50%;
-    border: 2px solid rgba(255, 255, 255, 0.4);
-    background: linear-gradient(135deg, #27272a, #09090b);
-    color: #fafafa;
-    font-size: 1.25rem;
+    border: 2px solid rgba(255, 255, 255, 0.55);
+    background: linear-gradient(135deg, #6366f1, #06b6d4);
+    color: #ffffff;
     display: grid;
     place-items: center;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), inset 0 1px 2px rgba(255, 255, 255, 0.35);
+    box-shadow: 0 6px 22px rgba(99, 102, 241, 0.48), inset 0 1px 2px rgba(255, 255, 255, 0.45);
     cursor: pointer;
     transition: transform 0.18s, box-shadow 0.2s;
-  }
-  body.light .bnav-mic {
-    background: linear-gradient(135deg, #27272a, #09090b);
-    border-color: rgba(255, 255, 255, 0.7);
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
   }
   .bnav-mic:active {
     transform: scale(0.93);
   }
   .bnav-mic.listening {
     background: linear-gradient(135deg, #ef4444, #f43f5e);
-    border-color: rgba(255, 255, 255, 0.6);
+    border-color: rgba(255, 255, 255, 0.65);
     animation: pulseMic 1.1s infinite;
   }
+}
+
+.floating-mic-fab {
+  position: fixed;
+  right: 16px;
+  bottom: 96px;
+  z-index: 95;
+  width: 50px;
+  height: 50px;
+  border-radius: 17px;
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.9), rgba(6, 182, 212, 0.88));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 8px 24px rgba(99, 102, 241, 0.42), inset 0 1px 1px rgba(255, 255, 255, 0.4);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  transition: box-shadow 0.2s;
+}
+
+.floating-mic-fab:active {
+  cursor: grabbing;
+}
+
+.floating-mic-fab.listening {
+  background: linear-gradient(135deg, #ef4444, #f43f5e);
+  animation: pulseMic 1.1s infinite;
 }

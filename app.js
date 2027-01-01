@@ -209,7 +209,7 @@ function parseSmartSentence(rawText) {
   const amountWords = Object.keys(WORD_NUMS).map((w) => `ب?${w}`).join('|');
   let desc = normalizeArabic(raw)
     .replace(/\d+(?:[.,]\d+)?\s*(?:الف|الاف|مليون|دينار|د\.ع|k)?/gi, '')
-    .replace(new RegExp(`(?:^|\\s)(?:${amountWords}|الاف|الف|الفين|ونص|ربع|نص|مليون|دينار|ب)(?=\\s|$)`, 'gi'), ' ')
+    .replace(new RegExp(`(?:^|\\s)(?:${amountWords}|الاف|الف|الفين|ونص|ربع|نص|مليون|دينار|ب|اشتريت|صرفت|دفعت|اخذت)(?=\\s|$)`, 'gi'), ' ')
     .replace(/\s+/g, ' ')
     .trim();
   if (!desc) desc = type === 'income' ? 'دخل جديد' : (type === 'expense' ? 'مصروف' : (person ? `دين (${person})` : 'دين'));
@@ -245,7 +245,7 @@ window.toggleVoiceInput = function () {
     const transcript = event.results?.[0]?.[0]?.transcript || '';
     if (transcript) {
       document.getElementById('smartTextInput').value = transcript;
-      window.parseAndReview();
+      window.instantSmartSave();
     }
   };
   recognition.onerror = () => showToast('تعذر التقاط الصوت — تأكد من إذن الميكروفون');
@@ -258,7 +258,43 @@ window.toggleVoiceInput = function () {
   recognition.start();
 };
 
-// --- REVIEW, EDIT & SAVE ---
+// --- INSTANT 1-STEP SAVE & REVIEW/EDIT ---
+window.instantSmartSave = function () {
+  const inputEl = document.getElementById('smartTextInput');
+  const raw = inputEl.value.trim();
+  if (!raw) {
+    showToast('اكتب أو قل المعاملة أولاً');
+    return;
+  }
+  const parsed = parseSmartSentence(raw);
+  if (!parsed.amount || parsed.amount <= 0) {
+    // Only open manual box if no amount was detected at all
+    window.parseAndReview();
+    showToast('أدخل المبلغ لإتمام الحفظ');
+    return;
+  }
+  const fund = getActiveFund();
+  appState.transactions.unshift({
+    id: 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+    fundId: fund.id,
+    type: parsed.type,
+    amount: parsed.amount,
+    paidAmount: 0,
+    desc: parsed.desc,
+    category: parsed.category,
+    person: parsed.person || '',
+    tags: [],
+    note: '',
+    addedBy: fund.member || 'أنا',
+    createdAt: new Date().toISOString()
+  });
+  saveState();
+  inputEl.value = '';
+  window.closeReviewBox();
+  window.renderAll();
+  showToast(`✓ تم تسجيل: ${parsed.desc} (${formatIQD(parsed.amount)})`);
+};
+
 function populateCategorySelects() {
   const revCat = document.getElementById('revCat');
   const filterCat = document.getElementById('txCatFilter');

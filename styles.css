@@ -70,10 +70,12 @@ body {
 .brand-logo {
   width: 46px;
   height: 46px;
-  border-radius: 14px;
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.22), rgba(255, 255, 255, 0.05));
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(16, 185, 129, 0.45);
+  border-radius: 15px;
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.28), rgba(56, 189, 248, 0.14));
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(52, 211, 153, 0.55);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.35), 0 8px 24px rgba(16, 185, 129, 0.22);
   display: grid;
   place-items: center;
   font-size: 1.4rem;
@@ -85,7 +87,9 @@ body {
 }
 
 .emerald-accent {
-  color: var(--accent);
+  background: linear-gradient(135deg, #34d399, #38bdf8);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
 }
 
 .brand-wrap p {
@@ -101,17 +105,24 @@ body {
 }
 
 .glass-select, .icon-btn, .glass-pill {
-  background: rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.03));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 4px 14px rgba(0, 0, 0, 0.2);
   color: var(--text);
   padding: 8px 13px;
-  border-radius: 12px;
+  border-radius: 13px;
   font-size: 0.82rem;
   font-weight: 700;
   cursor: pointer;
   outline: none;
+  transition: border-color 0.2s, transform 0.15s;
+}
+
+.glass-select:hover, .icon-btn:hover, .glass-pill:hover {
+  border-color: rgba(52, 211, 153, 0.55);
+  transform: translateY(-1px);
 }
 
 body.light .glass-select,

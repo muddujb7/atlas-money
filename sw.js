@@ -1,5 +1,5 @@
-const CACHE_NAME = 'atlas-money-v19';
-const ASSETS = ['./', './index.html', './styles.css?v=19', './app.js?v=19', './manifest.json'];
+const CACHE_NAME = 'atlas-money-v20';
+const ASSETS = ['./', './index.html', './styles.css?v=20', './app.js?v=20', './manifest.json'];
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();

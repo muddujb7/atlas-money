@@ -17,6 +17,7 @@ const CATEGORIES = [
 let appState = loadState();
 let recognition = null;
 let isListening = false;
+let lastVoiceTarget = null;
 
 function defaultState() {
   return {
@@ -26,7 +27,8 @@ function defaultState() {
       { id: 'f_work', name: 'العمل', member: 'أنا', budget: 0, payday: 0, salaryAmount: 0, autoAddSalary: false, lastSalaryCycleKey: '' }
     ],
     quickPins: [],
-    transactions: []
+    transactions: [],
+    archives: []
   };
 }
 
@@ -49,7 +51,8 @@ function loadState() {
             lastSalaryCycleKey: f.lastSalaryCycleKey || ''
           })),
           quickPins: Array.isArray(parsed.quickPins) ? parsed.quickPins : [],
-          transactions: Array.isArray(parsed.transactions) ? parsed.transactions : []
+          transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
+          archives: Array.isArray(parsed.archives) ? parsed.archives : []
         };
       }
     }
@@ -415,40 +418,98 @@ window.handleVoiceCommand = function (rawText, fromVoice = true) {
   }
 
   // 2. Action & Reset commands (silent — checked before Q&A)
-  if (/(?:صفر|تصفير|امسح|احذف|شيل|فرغ)\s*(?:كل\s*)?(?:ال)?(?:مصاريف|مصاريفي|صرفيات|صرفياتي)/.test(norm) && !/\d/.test(norm)) {
+  if ((/(?:صفر|تصفير|امسح|احذف|شيل|فرغ)\s*(?:كل\s*)?(?:ال)?(?:مصاريف|مصاريفي|صرفيات|صرفياتي)/.test(norm) || /(?:خلي|سوي|اجعل|حول)\s*(?:كل\s*)?(?:ال)?(?:مصاريف|مصاريفي|صرفيات|صرفياتي)\s*(?:صفر|0)/.test(norm)) && !/[1-9]/.test(norm)) {
     const fund = getActiveFund();
     const before = appState.transactions.length;
     appState.transactions = appState.transactions.filter((t) => !(t.fundId === fund.id && t.type === 'expense'));
+    lastVoiceTarget = 'expense';
     saveState();
     window.renderAll();
     replyAction(before === appState.transactions.length ? 'لا توجد مصاريف لتصفيرها' : '✓ تم تصفير المصاريف بالكامل');
     return;
   }
-  if (/(?:صفر|تصفير|امسح|احذف|شيل|فرغ)\s*(?:كل\s*)?(?:ال)?(?:دخل|دخلي|واردات|رواتب|الراتب)/.test(norm) && !/\d/.test(norm)) {
+  if ((/(?:صفر|تصفير|امسح|احذف|شيل|فرغ)\s*(?:كل\s*)?(?:ال)?(?:دخل|دخلي|واردات|رواتب|الراتب)/.test(norm) || /(?:خلي|سوي|اجعل|حول)\s*(?:كل\s*)?(?:ال)?(?:دخل|دخلي|واردات|رواتب|الراتب)\s*(?:صفر|0)/.test(norm)) && !/[1-9]/.test(norm)) {
     const fund = getActiveFund();
     const before = appState.transactions.length;
     appState.transactions = appState.transactions.filter((t) => !(t.fundId === fund.id && t.type === 'income'));
+    lastVoiceTarget = 'income';
     saveState();
     window.renderAll();
     replyAction(before === appState.transactions.length ? 'لا يوجد دخل لتصفيره' : '✓ تم تصفير الدخل بالكامل');
     return;
   }
-  if (/(?:صفر|تصفير|امسح|احذف|شيل|فرغ)\s*(?:كل\s*)?(?:ال)?(?:ديون|ديوني)/.test(norm) && !/\d/.test(norm)) {
+  if ((/(?:صفر|تصفير|امسح|احذف|شيل|فرغ)\s*(?:كل\s*)?(?:ال)?(?:ديون|ديوني)/.test(norm) || /(?:خلي|سوي|اجعل|حول)\s*(?:كل\s*)?(?:ال)?(?:ديون|ديوني)\s*(?:صفر|0)/.test(norm)) && !/[1-9]/.test(norm)) {
     const fund = getActiveFund();
     const before = appState.transactions.length;
     appState.transactions = appState.transactions.filter((t) => !(t.fundId === fund.id && (t.type === 'lent' || t.type === 'borrowed')));
+    lastVoiceTarget = 'debts';
     saveState();
     window.renderAll();
     replyAction(before === appState.transactions.length ? 'لا توجد ديون لتصفيرها' : '✓ تم تصفير الديون بالكامل');
     return;
   }
-  if (/(?:صفر|تصفير|امسح|احذف|فرغ)\s*(?:ال)?(?:صندوق|حساب|كلشي|كل\s*شي|الكل|جميع\s*المعاملات)/.test(norm) && !/\d/.test(norm)) {
+  if ((/(?:صفر|تصفير|امسح|احذف|فرغ)\s*(?:ال)?(?:صندوق|حساب|كلشي|كل\s*شي|الكل|جميع\s*المعاملات)/.test(norm) || /(?:خلي|سوي|اجعل)\s*(?:ال)?(?:صندوق|حساب|كلشي|الكل)\s*(?:صفر|0)/.test(norm)) && !/[1-9]/.test(norm)) {
     const fund = getActiveFund();
     appState.transactions = appState.transactions.filter((t) => t.fundId !== fund.id);
+    lastVoiceTarget = 'fund';
     saveState();
     window.renderAll();
     replyAction(`✓ تم تصفير صندوق "${fund.name}" بالكامل`);
     return;
+  }
+  if (/^(?:صفره|صفرها|صفرة|خلي\s*صفر|خليه\s*صفر|خليها\s*صفر|تصفير)$/.test(norm)) {
+    const fund = getActiveFund();
+    if (lastVoiceTarget === 'expense') {
+      appState.transactions = appState.transactions.filter((t) => !(t.fundId === fund.id && t.type === 'expense'));
+      saveState();
+      window.renderAll();
+      replyAction('✓ تم تصفير المصاريف بالكامل');
+    } else if (lastVoiceTarget === 'income') {
+      appState.transactions = appState.transactions.filter((t) => !(t.fundId === fund.id && t.type === 'income'));
+      saveState();
+      window.renderAll();
+      replyAction('✓ تم تصفير الدخل بالكامل');
+    } else if (lastVoiceTarget === 'debts') {
+      appState.transactions = appState.transactions.filter((t) => !(t.fundId === fund.id && (t.type === 'lent' || t.type === 'borrowed')));
+      saveState();
+      window.renderAll();
+      replyAction('✓ تم تصفير الديون بالكامل');
+    } else {
+      appState.transactions = appState.transactions.filter((t) => t.fundId !== fund.id);
+      saveState();
+      window.renderAll();
+      replyAction(`✓ تم تصفير صندوق "${fund.name}" بالكامل`);
+    }
+    return;
+  }
+  const setExactMatch = norm.match(/^(?:خلي|سوي|اجعل|عدل|غير)\s*(?:ال)?(دخل|دخلي|راتب|راتبي|مصاريف|مصاريفي)\s+(.+)$/);
+  if (setExactMatch) {
+    const kind = setExactMatch[1];
+    const amt = extractAmountFromText(setExactMatch[2]);
+    if (amt > 0) {
+      const fund = getActiveFund();
+      const targetType = /دخل|راتب/.test(kind) ? 'income' : 'expense';
+      appState.transactions = appState.transactions.filter((t) => !(t.fundId === fund.id && t.type === targetType));
+      appState.transactions.unshift({
+        id: 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+        fundId: fund.id,
+        type: targetType,
+        amount: amt,
+        paidAmount: 0,
+        desc: targetType === 'income' ? 'دخل' : 'مصاريف',
+        category: targetType === 'income' ? 'دخل وراتب' : 'أخرى',
+        person: '',
+        tags: [],
+        note: '',
+        addedBy: fund.member || 'أنا',
+        createdAt: new Date().toISOString()
+      });
+      lastVoiceTarget = targetType;
+      saveState();
+      window.renderAll();
+      replyAction(`✓ تم ضبط ${targetType === 'income' ? 'الدخل' : 'المصاريف'} على ${formatIQD(amt)}`);
+      return;
+    }
   }
   const addMatch = norm.match(/^(?:اريد\s*)?(?:ضيف|سجل|افتح\s*اضافه)\s*(?:ال)?(دخل|راتب|مصروف|دين|قرض)$/);
   if (addMatch) {
@@ -1461,6 +1522,67 @@ window.savePaydaySettings = function () {
   showToast('تم حفظ موعد الراتب ✓');
 };
 
+function archiveAndResetCycle(fund, newCycleKey) {
+  if (!appState.archives) appState.archives = [];
+  const cycleTx = appState.transactions.filter(
+    (t) => t.fundId === fund.id && (t.type === 'income' || t.type === 'expense')
+  );
+  if (!cycleTx.length) return;
+  const income = cycleTx.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+  const expense = cycleTx.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+  const refDate = fund.lastSalaryCycleKey ? new Date(fund.lastSalaryCycleKey + 'T00:00:00') : new Date(cycleTx[cycleTx.length - 1].createdAt);
+  const monthLabel = isNaN(refDate.getTime())
+    ? (fund.lastSalaryCycleKey || 'دورة سابقة')
+    : refDate.toLocaleDateString('ar-IQ', { year: 'numeric', month: 'long', day: 'numeric' });
+  appState.archives.unshift({
+    id: 'arch_' + Date.now(),
+    fundId: fund.id,
+    cycleKey: fund.lastSalaryCycleKey || '',
+    label: monthLabel,
+    archivedAt: new Date().toISOString(),
+    income,
+    expense,
+    balance: income - expense,
+    transactions: cycleTx
+  });
+  // Reset active cycle income & expenses (keep unsettled debts active)
+  appState.transactions = appState.transactions.filter(
+    (t) => !(t.fundId === fund.id && (t.type === 'income' || t.type === 'expense'))
+  );
+}
+
+function renderArchives() {
+  const box = document.getElementById('archivesList');
+  if (!box) return;
+  const fund = getActiveFund();
+  const list = (appState.archives || []).filter((a) => a.fundId === fund.id);
+  if (!list.length) {
+    box.innerHTML = '<div style="font-size:0.84rem; color:var(--muted);">سيتم حفظ ملخص كل دورة/شهر هنا تلقائياً عند نزول الراتب الجديد.</div>';
+    return;
+  }
+  box.innerHTML = list.map((a) => `
+    <div class="archive-card" onclick="this.classList.toggle('expanded')">
+      <div class="archive-head">
+        <strong>🗓️ دورة ${escapeHtml(a.label)}</strong>
+        <span style="font-size:0.76rem; color:var(--muted);">${a.transactions.length} معاملة ▾</span>
+      </div>
+      <div class="archive-stats">
+        <span style="color:var(--accent);">الدخل: ${formatIQD(a.income)}</span>
+        <span style="color:var(--danger);">المصاريف: ${formatIQD(a.expense)}</span>
+        <span style="color:var(--info);">الصافي: ${formatIQD(a.balance)}</span>
+      </div>
+      <div class="archive-tx-list">
+        ${a.transactions.map((t) => `
+          <div class="archive-tx-row">
+            <span>${escapeHtml(t.desc)} <small style="color:var(--muted);">(${escapeHtml(t.category)})</small></span>
+            <strong style="color:${t.type === 'income' ? 'var(--accent)' : 'var(--danger)'};">${t.type === 'income' ? '+' : '-'}${formatIQD(t.amount)}</strong>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `).join('');
+}
+
 function checkPaydayCycle() {
   const fund = getActiveFund();
   const chip = document.getElementById('paydayChipText');
@@ -1480,6 +1602,9 @@ function checkPaydayCycle() {
   const isNewCycle = fund.lastSalaryCycleKey !== range.cycleKey;
   if (isNewCycle) {
     if (fund.salaryAmount > 0 && fund.autoAddSalary) {
+      if (fund.lastSalaryCycleKey) {
+        archiveAndResetCycle(fund, range.cycleKey);
+      }
       appState.transactions.unshift({
         id: 'tx_sal_' + Date.now(),
         fundId: fund.id,
@@ -1497,12 +1622,11 @@ function checkPaydayCycle() {
       fund.lastSalaryCycleKey = range.cycleKey;
       saveState();
       if (banner) banner.classList.add('hidden');
-      showToast(`تم تجديد الدورة وإضافة الراتب (${formatIQD(fund.salaryAmount)}) ✓`);
+      showToast(`تم أرشفة الدورة السابقة وتجديد الراتب (${formatIQD(fund.salaryAmount)}) ✓`);
     } else if (fund.salaryAmount > 0 && banner) {
       document.getElementById('paydayBannerText').textContent = `💰 دخلنا دورة راتب جديدة (${range.cycleKey}) — الراتب: ${formatIQD(fund.salaryAmount)}`;
       banner.classList.remove('hidden');
     } else {
-      // Auto-advance cycle key cleanly even when no fixed salary amount is set
       fund.lastSalaryCycleKey = range.cycleKey;
       saveState();
       if (banner) banner.classList.add('hidden');
@@ -1516,6 +1640,7 @@ window.claimCycleSalary = function () {
   const fund = getActiveFund();
   if (!fund.payday || !fund.salaryAmount) return;
   const range = getPaydayCycleRange(fund.payday);
+  archiveAndResetCycle(fund, range.cycleKey);
   appState.transactions.unshift({
     id: 'tx_sal_' + Date.now(),
     fundId: fund.id,
@@ -1533,7 +1658,7 @@ window.claimCycleSalary = function () {
   fund.lastSalaryCycleKey = range.cycleKey;
   saveState();
   window.renderAll();
-  showToast('تم تسجيل راتب الدورة الجديدة ✓');
+  showToast('تم أرشفة الدورة السابقة وتسجيل الراتب الجديد ✓');
 };
 
 window.dismissStorageNotice = function () {
@@ -1590,6 +1715,7 @@ window.renderAll = function () {
   document.getElementById('lentTotal').textContent = formatIQD(sum.lent);
   document.getElementById('borrowedTotal').textContent = formatIQD(sum.borrowed);
   renderBudgetBar(fund, sum.list);
+  renderArchives();
 
   const dailyEl = document.getElementById('dailyAllowanceText');
   if (dailyEl) {

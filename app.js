@@ -124,7 +124,9 @@ const WORD_NUMS = {
 };
 
 function extractAmountFromText(raw) {
-  const norm = normalizeArabic(raw).toLowerCase();
+  const norm = normalizeArabic(raw)
+    .replace(/(\d),(?=\d{3}(?:\D|$))/g, '$1')
+    .toLowerCase();
 
   if (/مليون\s+ونص/.test(norm)) return 1500000;
   if (/نص\s+مليون/.test(norm)) return 500000;

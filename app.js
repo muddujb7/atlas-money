@@ -144,6 +144,8 @@ const TYPO_MAP = {
   // أوامر وأسئلة صوتية
   'افتج': 'افتح', 'افنح': 'افتح', 'افتخ': 'افتح',
   'امسج': 'امسح', 'امشح': 'امسح', 'امسخ': 'امسح',
+  'صفو': 'صفر', 'صقر': 'صفر', 'تصفير': 'تصفير',
+  'ظيف': 'ضيف', 'اضف': 'ضيف', 'ظف': 'ضيف', 'سجل': 'سجل',
   'احدف': 'احذف', 'احزف': 'احذف', 'تراجغ': 'تراجع', 'تراجح': 'تراجع',
   'رصدي': 'رصيدي', 'رضيدي': 'رصيدي', 'وصيدي': 'رصيدي', 'الرصيذ': 'الرصيد',
   'باقيلى': 'باقيلي', 'بقيلي': 'باقيلي', 'فلوسى': 'فلوسي',
@@ -167,7 +169,7 @@ const FUZZY_LEXICON = [
   'راتب', 'الراتب', 'استلمت', 'قبضت', 'اجاني', 'مكافاه', 'ارباح', 'حواله',
   'اقترضت', 'تداينت', 'استلفت', 'قرضت', 'داينت', 'سلفت',
   'الف', 'الاف', 'الفين', 'مليون', 'خمسميه', 'اربعميه', 'ثلاثميه', 'ميتين', 'ستميه', 'سبعميه', 'ثمنميه', 'تسعميه',
-  'افتح', 'امسح', 'احذف', 'تراجع', 'رصيدي', 'الرصيد', 'باقيلي', 'فلوسي',
+  'افتح', 'امسح', 'احذف', 'تراجع', 'صفر', 'تصفير', 'ضيف', 'سجل', 'رصيدي', 'الرصيد', 'باقيلي', 'فلوسي',
   'مصاريفي', 'مصاريف', 'المصاريف', 'دخلي', 'وضعي', 'مسموحلي',
   'الاحصائيات', 'احصائيات', 'الديون', 'ديون', 'المعاملات', 'معاملات', 'الصناديق', 'صناديق',
   'شاورما', 'بنزين', 'تكسي', 'صمون', 'مطعم', 'قهوه', 'كوفي', 'فواتير', 'كهرباء', 'انترنت', 'ايجار', 'صيدليه', 'علاج'
@@ -327,7 +329,7 @@ function parseSmartSentence(rawText) {
   const amountWords = Object.keys(WORD_NUMS).map((w) => `ب?${w}`).join('|');
   let desc = norm
     .replace(/\d+(?:[.,]\d+)?\s*(?:الف|الاف|مليون|دينار|د\.ع|k)?/gi, '')
-    .replace(new RegExp(`(?:^|\\s)(?:${amountWords}|الاف|الف|الفين|ونص|ربع|نص|مليون|دينار|ب|اشتريت|صرفت|صرف|دفعت|اخذت|الدخل|الوارد)(?=\\s|$)`, 'gi'), ' ')
+    .replace(new RegExp(`(?:^|\\s)(?:${amountWords}|الاف|الف|الفين|ونص|ربع|نص|مليون|دينار|ب|اشتريت|صرفت|صرف|دفعت|اخذت|الدخل|الوارد|ضيف|سجل)(?=\\s|$)`, 'gi'), ' ')
     .replace(/\s+/g, ' ')
     .trim();
   if (!desc) desc = type === 'income' ? 'دخل' : (type === 'expense' ? 'مصروف' : (person ? `دين (${person})` : 'دين'));
@@ -517,6 +519,62 @@ window.handleVoiceCommand = function (rawText, fromVoice = true) {
   }
 
   // 3. Action commands (silent)
+  if (/(?:صفر|تصفير|امسح|احذف|شيل|فرغ)\s*(?:كل\s*)?(?:ال)?(?:مصاريف|مصاريفي|صرفيات|صرفياتي)/.test(norm) && !/\d/.test(norm)) {
+    const fund = getActiveFund();
+    const before = appState.transactions.length;
+    appState.transactions = appState.transactions.filter((t) => !(t.fundId === fund.id && t.type === 'expense'));
+    saveState();
+    window.renderAll();
+    replyAction(before === appState.transactions.length ? 'لا توجد مصاريف لتصفيرها' : '✓ تم تصفير المصاريف بالكامل');
+    return;
+  }
+  if (/(?:صفر|تصفير|امسح|احذف|شيل|فرغ)\s*(?:كل\s*)?(?:ال)?(?:دخل|دخلي|واردات|رواتب|الراتب)/.test(norm) && !/\d/.test(norm)) {
+    const fund = getActiveFund();
+    const before = appState.transactions.length;
+    appState.transactions = appState.transactions.filter((t) => !(t.fundId === fund.id && t.type === 'income'));
+    saveState();
+    window.renderAll();
+    replyAction(before === appState.transactions.length ? 'لا يوجد دخل لتصفيره' : '✓ تم تصفير الدخل بالكامل');
+    return;
+  }
+  if (/(?:صفر|تصفير|امسح|احذف|شيل|فرغ)\s*(?:كل\s*)?(?:ال)?(?:ديون|ديوني)/.test(norm) && !/\d/.test(norm)) {
+    const fund = getActiveFund();
+    const before = appState.transactions.length;
+    appState.transactions = appState.transactions.filter((t) => !(t.fundId === fund.id && (t.type === 'lent' || t.type === 'borrowed')));
+    saveState();
+    window.renderAll();
+    replyAction(before === appState.transactions.length ? 'لا توجد ديون لتصفيرها' : '✓ تم تصفير الديون بالكامل');
+    return;
+  }
+  if (/(?:صفر|تصفير|امسح|احذف|فرغ)\s*(?:ال)?(?:صندوق|حساب|كلشي|كل\s*شي|الكل|جميع\s*المعاملات)/.test(norm) && !/\d/.test(norm)) {
+    const fund = getActiveFund();
+    appState.transactions = appState.transactions.filter((t) => t.fundId !== fund.id);
+    saveState();
+    window.renderAll();
+    replyAction(`✓ تم تصفير صندوق "${fund.name}" بالكامل`);
+    return;
+  }
+  const addMatch = norm.match(/^(?:اريد\s*)?(?:ضيف|سجل|افتح\s*اضافه)\s*(?:ال)?(دخل|راتب|مصروف|دين|قرض)$/);
+  if (addMatch) {
+    const kind = addMatch[1];
+    window.openManualEntry();
+    const revType = document.getElementById('revType');
+    const revCat = document.getElementById('revCat');
+    const revDesc = document.getElementById('revDesc');
+    if (kind === 'دخل' || kind === 'راتب') {
+      if (revType) revType.value = 'income';
+      if (revCat) revCat.value = 'دخل وراتب';
+      if (revDesc) revDesc.value = kind;
+    } else if (kind === 'دين' || kind === 'قرض') {
+      if (revType) revType.value = kind === 'قرض' ? 'lent' : 'borrowed';
+      if (revCat) revCat.value = 'ديون وتسويات';
+    }
+    window.toggleReviewPerson();
+    const amtEl = document.getElementById('revAmount');
+    if (amtEl && amtEl.focus) amtEl.focus();
+    replyAction(`أدخل مبلغ ال${kind} واحفظه`);
+    return;
+  }
   if (/^(?:امسح|احذف|شيل|تراجع\s+عن)\s*(?:اخر\s*(?:معامله|قيد|شي|عمليه))?$/.test(norm) || /^تراجع$/.test(norm)) {
     const fund = getActiveFund();
     const idx = appState.transactions.findIndex((t) => t.fundId === fund.id);

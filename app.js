@@ -1705,6 +1705,7 @@ let autoOpenAndScanReceipt = false;
 
 window.clearReceiptDraft = function () {
   draftReceiptOcrSrc = '';
+  setReceiptOcrLoading(false);
   const inp = document.getElementById('revReceiptInput');
   if (inp) inp.value = '';
   const st = document.getElementById('revReceiptOcrStatus');
@@ -1814,6 +1815,27 @@ function loadTesseractLib() {
   return tesseractLoaderPromise;
 }
 
+function setReceiptOcrLoading(active, title = 'جاري قراءة الفاتورة...', sub = 'يرجى الانتظار لحظات حتى يتم استخراج المبلغ', pct = 0) {
+  const loader = document.getElementById('receiptOcrLoader');
+  const titleEl = document.getElementById('receiptOcrLoaderTitle');
+  const subEl = document.getElementById('receiptOcrLoaderSub');
+  const pctEl = document.getElementById('receiptOcrLoaderPct');
+  const fillEl = document.getElementById('receiptOcrLoaderFill');
+  const revBox = document.getElementById('reviewBox');
+  const scanBtn = document.getElementById('scanReceiptQuickBtn');
+
+  if (revBox) revBox.classList.toggle('ocr-busy', !!active);
+  if (scanBtn) scanBtn.classList.toggle('scanning', !!active);
+  if (loader) loader.classList.toggle('hidden', !active);
+  if (!active) return;
+
+  const cleanPct = Math.max(5, Math.min(100, Math.round(Number(pct) || 0)));
+  if (titleEl) titleEl.textContent = title;
+  if (subEl) subEl.textContent = sub;
+  if (pctEl) pctEl.textContent = `${cleanPct}%`;
+  if (fillEl) fillEl.style.width = `${cleanPct}%`;
+}
+
 window.runReceiptOcr = async function () {
   const ocrInput = draftReceiptOcrSrc || draftReceiptImg;
   if (!ocrInput) { showToast('أرفق صورة الوصل أولاً'); return; }
@@ -1821,9 +1843,21 @@ window.runReceiptOcr = async function () {
   const st = document.getElementById('revReceiptOcrStatus');
   if (btn) btn.disabled = true;
   if (st) { st.textContent = 'جاري قراءة النص من الفاتورة...'; st.classList.remove('hidden'); }
+  setReceiptOcrLoading(true, 'جاري تجهيز قارئ الفواتير...', 'تحميل المحرك وقراءة الأرقام تلقائياً', 18);
   try {
     const Tesseract = await loadTesseractLib();
-    const res = await Tesseract.recognize(ocrInput, 'ara+eng');
+    setReceiptOcrLoading(true, 'جاري فحص الصورة...', 'استخراج اسم المحل والمبلغ بالدينار', 30);
+    const res = await Tesseract.recognize(ocrInput, 'ara+eng', {
+      logger: (m) => {
+        if (!m || !m.status) return;
+        const p = typeof m.progress === 'number' ? m.progress : 0;
+        if (m.status === 'loading language traineddata') {
+          setReceiptOcrLoading(true, 'جاري تجهيز اللغة العربية والإنجليزية...', 'قد يستغرق ثوانٍ في المرة الأولى فقط', 25 + Math.round(p * 30));
+        } else if (m.status === 'recognizing text') {
+          setReceiptOcrLoading(true, 'جاري قراءة الأرقام والتفاصيل...', 'يتم تحليل بنود الوصل الآن', 55 + Math.round(p * 42));
+        }
+      }
+    });
     const text = res?.data?.text || '';
     const parsed = window.parseOcrReceiptText(text);
     if (!parsed) {
@@ -1845,6 +1879,7 @@ window.runReceiptOcr = async function () {
     if (st) st.textContent = 'تعذرت قراءة الصورة (تحقق من الإنترنت).';
     showToast('تعذرت قراءة الصورة حالياً');
   } finally {
+    setReceiptOcrLoading(false);
     if (btn) btn.disabled = false;
   }
 };
@@ -1870,9 +1905,27 @@ window.handleReceiptSelect = function (e) {
   if (!file) { autoOpenAndScanReceipt = false; return; }
   const wasQuickScan = autoOpenAndScanReceipt;
   autoOpenAndScanReceipt = false;
+
+  // Immediately open reviewBox & show loading progress so the user never sees a blank idle form
+  const revBox = document.getElementById('reviewBox');
+  if (wasQuickScan && revBox && revBox.classList.contains('hidden')) {
+    window.openManualEntry();
+    document.getElementById('reviewBoxTitle').textContent = 'قراءة وصل / فاتورة';
+    revBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+  setReceiptOcrLoading(true, 'جاري تحميل صورة الوصل...', 'يتم تحسين وضوح الصورة قبل القراءة', 12);
+
   const reader = new FileReader();
+  reader.onerror = () => {
+    setReceiptOcrLoading(false);
+    showToast('تعذرت قراءة ملف الصورة');
+  };
   reader.onload = () => {
     const img = new Image();
+    img.onerror = () => {
+      setReceiptOcrLoading(false);
+      showToast('تنسيق الصورة غير مدعوم');
+    };
     img.onload = () => {
       draftReceiptOcrSrc = buildPreprocessedOcrImage(img);
 
@@ -1885,20 +1938,13 @@ window.handleReceiptSelect = function (e) {
       ctx.drawImage(img, 0, 0, c.width, c.height);
       const compressed = c.toDataURL('image/jpeg', 0.55);
 
-      if (wasQuickScan) {
-        const revBox = document.getElementById('reviewBox');
-        if (revBox && revBox.classList.contains('hidden')) {
-          window.openManualEntry();
-          document.getElementById('reviewBoxTitle').textContent = 'قراءة وصل / فاتورة';
-          revBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-        }
-      }
       setReceiptDraftPreview(compressed);
 
       const curAmt = parseFloat(document.getElementById('revAmount')?.value || '0') || 0;
       if (wasQuickScan || curAmt <= 0) {
         window.runReceiptOcr();
       } else {
+        setReceiptOcrLoading(false);
         showToast('تم إرفاق صورة الوصل — اضغط "قراءة المبلغ (OCR)" لتحديث المبلغ');
       }
     };

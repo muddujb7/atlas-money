@@ -481,7 +481,7 @@ window.handleVoiceCommand = function (rawText, fromVoice = true) {
   }
 
   // Deposit to Savings Goal via voice (e.g. "حول للقاصة 50 الف")
-  const goalVoice = norm.match(/(?:حول|ضيف|خلي|ادخر)\s*(?:ل)?(?:القاصه|قاصه|الهدف)\s+(.+)/);
+  const goalVoice = norm.match(/(?:حول|ضيف|خلي|ادخر)\s*(?:للقاصه|القاصه|قاصه|للهدف|الهدف)\s+(.+)/);
   if (goalVoice) {
     const amt = extractAmountFromText(goalVoice[1]);
     if (amt > 0) {

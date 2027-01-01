@@ -1947,7 +1947,7 @@ function renderQuickPins() {
   const autoTop = Object.values(freq)
     .filter((x) => x.count >= 2)
     .sort((a, b) => b.count - a.count)
-    .slice(0, 3);
+    .slice(0, 2);
 
   const autoNames = new Set(autoTop.map((a) => normalizeArabic(a.desc).toLowerCase()));
   const autoHtml = autoTop.map((a) => `
@@ -1956,12 +1956,13 @@ function renderQuickPins() {
     </button>
   `).join('');
 
-  // Time-aware smart shortcuts (#5)
+  // Time-aware smart shortcuts (#5) - cap total suggested chips to 3
   const timeSlot = window.getTimeAwareShortcuts();
+  const remainingSlots = Math.max(0, 3 - autoTop.length);
   const timeItems = timeSlot.items.filter((it) => {
     const k = normalizeArabic(it.desc).toLowerCase();
     return !pinnedNames.has(k) && !autoNames.has(k);
-  });
+  }).slice(0, remainingSlots);
   const timeHtml = timeItems.map((it) => {
     const k = normalizeArabic(it.desc).toLowerCase();
     const suggestedAmt = lastPriceByKey[k] || it.amount;
@@ -1982,13 +1983,11 @@ function renderQuickNotes() {
   const fund = getActiveFund();
   const activeNotes = (appState.notes || []).filter((n) => n.fundId === fund.id && !n.done);
   if (!activeNotes.length) {
-    strip.innerHTML = `
-      <div style="display:flex; justify-content:flex-end;">
-        <button type="button" class="icon-btn" style="padding:4px 10px; font-size:0.74rem; color:var(--muted);" onclick="openNotesModal()">+ ملاحظة أو تذكير مالي</button>
-      </div>
-    `;
+    strip.innerHTML = '';
+    strip.style.marginTop = '0';
     return;
   }
+  strip.style.marginTop = '8px';
   const itemsHtml = activeNotes.slice(0, 3).map((n) => `
     <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 10px; border-radius:10px; background:var(--surface-elevated); border:1px solid var(--border); font-size:0.8rem;">
       <div style="display:flex; align-items:center; gap:7px; min-width:0; flex:1;">
@@ -3307,15 +3306,17 @@ window.dismissStorageNotice = function () {
 };
 
 function renderBudgetBar(fund, list) {
+  const wrap = document.getElementById('budgetWrap');
   const label = document.getElementById('budgetLabel');
   const track = document.getElementById('budgetTrack');
   const fill = document.getElementById('budgetFill');
   document.body.classList.remove('mood-warn', 'mood-over');
   if (!fund.budget || fund.budget <= 0) {
-    label.textContent = 'سقف الميزانية الشهرية: غير محدد';
+    if (wrap) wrap.classList.add('hidden');
     track.classList.add('hidden');
     return;
   }
+  if (wrap) wrap.classList.remove('hidden');
   const now = new Date();
   const range = fund.payday > 0 ? getPaydayCycleRange(fund.payday, now) : null;
   const monthExp = list

@@ -633,74 +633,36 @@ let finalVoiceTranscript = '';
 function setVoiceUiState(active) {
   const btn = document.getElementById('micBtn');
   const orbBtn = document.getElementById('bnavMicBtn');
-  const fabBtn = document.getElementById('floatingMicFab');
   const statusEl = document.getElementById('voiceStatus');
   const micLabel = document.getElementById('micLabel');
   if (btn) btn.classList.toggle('listening', active);
   if (orbBtn) orbBtn.classList.toggle('listening', active);
-  if (fabBtn) fabBtn.classList.toggle('listening', active);
   if (micLabel) micLabel.textContent = active ? 'إيقاف وحفظ' : 'تكلّم';
   if (statusEl) statusEl.classList.toggle('hidden', !active);
 }
 
-(function initDraggableFloatingMic() {
-  const fab = document.getElementById('floatingMicFab');
-  if (!fab || typeof window === 'undefined') return;
-  try {
-    const saved = JSON.parse(localStorage.getItem('mahfaztak_fab_pos') || 'null');
-    if (saved && typeof saved.x === 'number' && typeof saved.y === 'number') {
-      fab.style.right = 'auto';
-      fab.style.bottom = 'auto';
-      fab.style.left = Math.min(Math.max(8, saved.x), Math.max(8, window.innerWidth - 58)) + 'px';
-      fab.style.top = Math.min(Math.max(8, saved.y), Math.max(8, window.innerHeight - 58)) + 'px';
+function pickBestTranscriptAlternative(result) {
+  if (!result || !result.length) return '';
+  let best = result[0]?.transcript || '';
+  let bestScore = -1;
+  for (let j = 0; j < result.length; j++) {
+    const t = result[j]?.transcript || '';
+    if (!t) continue;
+    const norm = fuzzyCorrectText(t);
+    let score = (result[j]?.confidence || 0.5) * 10;
+    if (/\d/.test(norm)) score += 6;
+    if (/الف|الاف|مليون|خمسميه|ميتين|دخل|صرف|رصيد|افتح/.test(norm)) score += 8;
+    if (extractAmountFromText(norm) > 0) score += 5;
+    if (score > bestScore) {
+      bestScore = score;
+      best = t;
     }
-  } catch {}
+  }
+  return best;
+}
 
-  let dragging = false;
-  let moved = false;
-  let startX = 0, startY = 0, origLeft = 0, origTop = 0;
-
-  fab.addEventListener('pointerdown', (e) => {
-    dragging = true;
-    moved = false;
-    const rect = fab.getBoundingClientRect();
-    origLeft = rect.left;
-    origTop = rect.top;
-    startX = e.clientX;
-    startY = e.clientY;
-    if (fab.setPointerCapture) fab.setPointerCapture(e.pointerId);
-  });
-
-  fab.addEventListener('pointermove', (e) => {
-    if (!dragging) return;
-    const dx = e.clientX - startX;
-    const dy = e.clientY - startY;
-    if (Math.abs(dx) > 5 || Math.abs(dy) > 5) moved = true;
-    if (!moved) return;
-    const nx = Math.min(Math.max(8, origLeft + dx), window.innerWidth - 58);
-    const ny = Math.min(Math.max(8, origTop + dy), window.innerHeight - 58);
-    fab.style.right = 'auto';
-    fab.style.bottom = 'auto';
-    fab.style.left = nx + 'px';
-    fab.style.top = ny + 'px';
-  });
-
-  const endDrag = () => {
-    if (!dragging) return;
-    dragging = false;
-    if (moved) {
-      const rect = fab.getBoundingClientRect();
-      try { localStorage.setItem('mahfaztak_fab_pos', JSON.stringify({ x: rect.left, y: rect.top })); } catch {}
-    } else {
-      window.toggleVoiceInput();
-    }
-  };
-  fab.addEventListener('pointerup', endDrag);
-  fab.addEventListener('pointercancel', () => { dragging = false; });
-})();
-
-// --- VOICE RECOGNITION (ar-IQ, TAP-TO-START / TAP-TO-STOP) ---
-window.toggleVoiceInput = function () {
+// --- VOICE RECOGNITION (ar-IQ, HIGH-SENSITIVITY + SAFARI COMPATIBLE) ---
+window.toggleVoiceInput = async function () {
   // Immediately silence any active voice assistant speech when mic is tapped
   try {
     if (typeof window !== 'undefined' && window.speechSynthesis) {
@@ -713,7 +675,7 @@ window.toggleVoiceInput = function () {
     return;
   }
 
-  // Second tap: stop recording and process everything captured
+  // Second tap: stop recording and process everything captured (including unfinalized interim)
   if (wantListening || isListening) {
     wantListening = false;
     isListening = false;
@@ -728,7 +690,17 @@ window.toggleVoiceInput = function () {
     return;
   }
 
-  // First tap: start continuous listening until user taps again
+  // Pre-warm audio hardware with AutoGainControl + NoiseSuppression for higher sensitivity
+  try {
+    if (navigator?.mediaDevices?.getUserMedia) {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { autoGainControl: true, noiseSuppression: true, echoCancellation: true }
+      });
+      stream.getTracks().forEach((tr) => tr.stop());
+    }
+  } catch {}
+
+  // First tap: start listening
   wantListening = true;
   isListening = true;
   finalVoiceTranscript = '';
@@ -746,13 +718,14 @@ window.toggleVoiceInput = function () {
     recognition.lang = voiceLang;
     recognition.continuous = !isSafariOrIOS;
     recognition.interimResults = true;
-    recognition.maxAlternatives = 1;
+    recognition.maxAlternatives = 3;
 
     recognition.onresult = (event) => {
       let interim = '';
       for (let i = event.resultIndex; i < event.results.length; i++) {
-        const piece = event.results[i][0]?.transcript || '';
-        if (event.results[i].isFinal) {
+        const res = event.results[i];
+        const piece = res.isFinal ? pickBestTranscriptAlternative(res) : (res[0]?.transcript || '');
+        if (res.isFinal) {
           finalVoiceTranscript = `${finalVoiceTranscript} ${piece}`.trim();
         } else {
           interim = `${interim} ${piece}`.trim();
@@ -786,7 +759,6 @@ window.toggleVoiceInput = function () {
 
     recognition.onend = () => {
       if (isSafariOrIOS) {
-        // Safari/iOS does not reliably support continuous looping; auto-process once finished
         if (wantListening) {
           wantListening = false;
           isListening = false;
@@ -797,12 +769,14 @@ window.toggleVoiceInput = function () {
         return;
       }
       if (wantListening) {
-        // Keep recording seamlessly on Chrome/Android until user taps the mic button again
-        try { startSession(); } catch {
-          wantListening = false;
-          isListening = false;
-          setVoiceUiState(false);
-        }
+        setTimeout(() => {
+          if (!wantListening) return;
+          try { startSession(); } catch {
+            wantListening = false;
+            isListening = false;
+            setVoiceUiState(false);
+          }
+        }, 50);
       } else {
         isListening = false;
         setVoiceUiState(false);

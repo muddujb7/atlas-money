@@ -605,8 +605,42 @@ body.light .modal-box {
   font-weight: 700;
 }
 
+.payday-sub {
+  font-size: 0.78rem;
+  color: var(--muted);
+  margin-top: 2px;
+  font-weight: 600;
+}
+
+.menu-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.menu-item-btn {
+  width: 100%;
+  text-align: right;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 13px 15px;
+  border-radius: 12px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+
+.menu-item-btn:hover {
+  border-color: var(--border-hover);
+}
+
 @media (max-width: 680px) {
   .summary-stats {
     grid-template-columns: repeat(2, 1fr);
+  }
+  .summary-card {
+    padding: 14px;
   }
 }

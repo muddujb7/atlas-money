@@ -834,14 +834,15 @@ function getPaydayCycleRange(payday, refDate = new Date()) {
   const next = clampMonthDay(start.getFullYear(), start.getMonth() + 1, day);
   const daysLeft = Math.max(0, Math.ceil((next.getTime() - refDate.getTime()) / (1000 * 3600 * 24)));
   const cycleKey = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`;
-  return { startMs: start.getTime(), endMs: next.getTime(), cycleKey, daysLeft };
+  const nextDateLabel = next.toLocaleDateString('ar-IQ', { month: 'short', day: 'numeric' });
+  return { startMs: start.getTime(), endMs: next.getTime(), cycleKey, daysLeft, nextDateLabel };
 }
 
 window.openPaydayModal = function () {
   const fund = getActiveFund();
   document.getElementById('paydayDayInput').value = fund.payday || '';
   document.getElementById('paydaySalaryInput').value = fund.salaryAmount || '';
-  document.getElementById('paydayAutoAdd').checked = !!fund.autoAddSalary;
+  document.getElementById('paydayAutoAdd').checked = fund.payday ? !!fund.autoAddSalary : true;
   window.openModal('paydayModal');
 };
 
@@ -863,16 +864,20 @@ function checkPaydayCycle() {
   const chip = document.getElementById('paydayChipText');
   const banner = document.getElementById('paydayBanner');
   if (!fund.payday || fund.payday <= 0) {
-    if (chip) chip.textContent = 'موعد الراتب';
+    if (chip) chip.textContent = '';
     if (banner) banner.classList.add('hidden');
     return;
   }
   const range = getPaydayCycleRange(fund.payday);
-  if (chip) chip.textContent = range.daysLeft === 0 ? 'اليوم يوم الراتب!' : `باقي ${range.daysLeft} يوم للراتب`;
+  if (chip) {
+    chip.textContent = range.daysLeft === 0
+      ? `🗓️ اليوم موعد الراتب (${range.nextDateLabel})`
+      : `🗓️ الراتب القادم: ${range.nextDateLabel} (باقي ${range.daysLeft} يوم)`;
+  }
 
   const isNewCycle = fund.lastSalaryCycleKey !== range.cycleKey;
-  if (isNewCycle && fund.salaryAmount > 0) {
-    if (fund.autoAddSalary) {
+  if (isNewCycle) {
+    if (fund.salaryAmount > 0 && fund.autoAddSalary) {
       appState.transactions.unshift({
         id: 'tx_sal_' + Date.now(),
         fundId: fund.id,
@@ -883,7 +888,7 @@ function checkPaydayCycle() {
         category: 'دخل وراتب',
         person: '',
         tags: ['#راتب'],
-        note: 'إضافة تلقائية حسب موعد الراتب',
+        note: 'تجديد تلقائي حسب موعد الراتب',
         addedBy: fund.member || 'أنا',
         createdAt: new Date().toISOString()
       });
@@ -891,9 +896,14 @@ function checkPaydayCycle() {
       saveState();
       if (banner) banner.classList.add('hidden');
       showToast(`تم تجديد الدورة وإضافة الراتب (${formatIQD(fund.salaryAmount)}) ✓`);
-    } else if (banner) {
+    } else if (fund.salaryAmount > 0 && banner) {
       document.getElementById('paydayBannerText').textContent = `💰 دخلنا دورة راتب جديدة (${range.cycleKey}) — الراتب: ${formatIQD(fund.salaryAmount)}`;
       banner.classList.remove('hidden');
+    } else {
+      // Auto-advance cycle key cleanly even when no fixed salary amount is set
+      fund.lastSalaryCycleKey = range.cycleKey;
+      saveState();
+      if (banner) banner.classList.add('hidden');
     }
   } else if (banner) {
     banner.classList.add('hidden');
@@ -997,7 +1007,7 @@ window.closeModal = function (id) { document.getElementById(id).classList.add('h
 window.toggleTheme = function () {
   document.body.classList.toggle('light');
   const isLight = document.body.classList.contains('light');
-  document.getElementById('themeToggleBtn').textContent = isLight ? '🌙 ليلي' : '☀️ فاتح';
+  document.getElementById('themeToggleBtn').textContent = isLight ? '🌙' : '☀️';
 };
 
 // --- BACKUP & EXPORT ---

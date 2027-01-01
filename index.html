@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=45" />
+  <link rel="stylesheet" href="./styles.css?v=46" />
 </head>
 <body>
   <div class="container">
@@ -191,6 +191,16 @@
           </div>
         </div>
         <input id="revNote" type="text" class="field-input" placeholder="ملاحظة إضافية (اختياري)..." style="margin-top:8px;" />
+        <div style="margin-top:8px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <label class="icon-btn" style="cursor:pointer; font-size:0.78rem;">
+            إرفاق صورة الوصل / الفاتورة
+            <input id="revReceiptInput" type="file" accept="image/*" style="display:none;" onchange="handleReceiptSelect(event)" />
+          </label>
+          <div id="revReceiptPreviewWrap" class="hidden" style="display:flex; align-items:center; gap:6px;">
+            <img id="revReceiptPreviewImg" src="" alt="معاينة الوصل" style="width:36px; height:36px; object-fit:cover; border-radius:8px; border:1px solid var(--border-hover);" />
+            <button type="button" class="icon-btn" style="padding:4px 8px; font-size:0.72rem; color:var(--danger);" onclick="clearReceiptDraft()">إزالة</button>
+          </div>
+        </div>
         <div class="review-actions" style="justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
           <label class="toggle-inline">
             <input type="checkbox" id="revPinQuick" />
@@ -426,6 +436,7 @@
         <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); openModal('newFundModal');">+ إنشاء صندوق جديد</button>
         <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); openModal('sharedFundModal');">صندوق مشترك حي (عائلة / شريك)</button>
         <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); openTransferModal();">تحويل مبلغ بين الصناديق</button>
+        <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); pasteBankNotification();">لصق إشعار بنكي (سوبر كي / زين كاش)</button>
         <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); shareActiveFund();">نسخ رابط مشاركة الصندوق</button>
         <button class="menu-item-btn hidden" id="cloudSignOutBtn" style="color:var(--danger);" onclick="closeModal('actionsMenuModal'); cloudAuthSignOut && cloudAuthSignOut();">تسجيل الخروج من Google</button>
       </div>
@@ -619,9 +630,20 @@
     </button>
   </nav>
 
+  <!-- Receipt Photo Viewer Modal -->
+  <div class="modal hidden" id="receiptViewModal" onclick="if(event.target===this) closeModal('receiptViewModal')">
+    <div class="modal-box" style="max-width:500px; text-align:center;">
+      <div class="modal-head">
+        <h3>صورة الوصل / الفاتورة</h3>
+        <button class="icon-btn" onclick="closeModal('receiptViewModal')">✕</button>
+      </div>
+      <img id="receiptViewImg" src="" alt="صورة الوصل" style="width:100%; max-height:70vh; object-fit:contain; border-radius:12px; border:1px solid var(--border-hover);" />
+    </div>
+  </div>
+
   <canvas id="statementCanvas" style="display:none;"></canvas>
   <div class="toast" id="toast">تم الحفظ</div>
-  <script type="module" src="./firebase-cloud.js?v=45"></script>
-  <script src="./app.js?v=45"></script>
+  <script type="module" src="./firebase-cloud.js?v=46"></script>
+  <script src="./app.js?v=46"></script>
 </body>
 </html>

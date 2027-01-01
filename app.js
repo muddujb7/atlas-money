@@ -458,7 +458,45 @@ function suggestCategory(desc, type) {
   return 'أخرى';
 }
 
+function parseBankNotification(rawText) {
+  const s = normalizeArabic(String(rawText || '')).trim();
+  if (!s) return null;
+  const lower = s.toLowerCase();
+  const isBankNotif = /سوبر\s*كي|superqi|super\s*qi|زين\s*كاش|zaincash|كي\s*كارد|qicard|الرافدين|الرشيد|مصرف|بطاقتك|رصيدك\s*المتبقي|تم\s*خصم|تم\s*ايداع|تم\s*استلام|debited|credited|iqd/i.test(lower);
+  if (!isBankNotif) return null;
+
+  let type = 'expense';
+  if (/تم\s*ايداع|ايداع|تم\s*استلام|تحويل\s*اليك|استلمت|credited|received|deposit/.test(lower)) {
+    type = 'income';
+  }
+
+  const amtMatch = s.match(/(\d[\d,.\s]*\d|\d+)\s*(?:د\.ع|دينار|iqd|دع)?/i);
+  let amount = 0;
+  if (amtMatch) {
+    const cleanNum = amtMatch[1].replace(/[,\s]/g, '');
+    amount = parseFloat(cleanNum) || 0;
+  }
+  if (!amount) return null;
+
+  let desc = '';
+  const merchantMatch = s.match(/(?:لدي|لدى|في|من|الى|إلى|at|to|from)\s+([^\n،,.]+?)(?=\s+(?:بمبلغ|بتاريخ|الرصيد|المتبقي|رقم|balance|on|at|$)|[\n،,.]|$)/i);
+  if (merchantMatch && merchantMatch[1]) {
+    desc = merchantMatch[1].trim();
+  }
+  if (!desc || /^\d+$/.test(desc)) {
+    desc = /سوبر\s*كي|superqi/i.test(lower)
+      ? (type === 'income' ? 'إيداع سوبر كي' : 'دفع سوبر كي')
+      : (/زين\s*كاش|zaincash/i.test(lower) ? 'عملية زين كاش' : 'عملية بنكية');
+  }
+
+  const category = suggestCategory(desc, type);
+  return { type, amount, desc, category, person: '' };
+}
+
 function parseSmartSentence(rawText) {
+  const bankParsed = parseBankNotification(rawText);
+  if (bankParsed) return bankParsed;
+
   const raw = String(rawText ?? '').trim();
   const norm = fuzzyCorrectText(raw);
 
@@ -1311,8 +1349,88 @@ window.parseAndReview = function () {
   document.getElementById('revTags').value = '';
   document.getElementById('revNote').value = '';
   document.getElementById('revPinQuick').checked = false;
+  window.clearReceiptDraft();
   window.toggleReviewPerson();
   document.getElementById('reviewBox').classList.remove('hidden');
+};
+
+let draftReceiptImg = '';
+
+function setReceiptDraftPreview(dataUrl) {
+  draftReceiptImg = dataUrl || '';
+  const wrap = document.getElementById('revReceiptPreviewWrap');
+  const img = document.getElementById('revReceiptPreviewImg');
+  if (wrap && img) {
+    if (draftReceiptImg) {
+      img.src = draftReceiptImg;
+      wrap.classList.remove('hidden');
+    } else {
+      img.src = '';
+      wrap.classList.add('hidden');
+    }
+  }
+}
+
+window.clearReceiptDraft = function () {
+  const inp = document.getElementById('revReceiptInput');
+  if (inp) inp.value = '';
+  setReceiptDraftPreview('');
+};
+
+window.handleReceiptSelect = function (e) {
+  const file = e?.target?.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const maxW = 600;
+      const scale = img.width > maxW ? maxW / img.width : 1;
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * scale);
+      c.height = Math.round(img.height * scale);
+      const ctx = c.getContext('2d');
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      const compressed = c.toDataURL('image/jpeg', 0.55);
+      setReceiptDraftPreview(compressed);
+      showToast('تم إرفاق وضغط صورة الوصل');
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+};
+
+window.viewTxReceipt = function (id) {
+  const tx = appState.transactions.find((t) => t.id === id);
+  if (!tx || !tx.receiptImg) return;
+  const imgEl = document.getElementById('receiptViewImg');
+  if (imgEl) imgEl.src = tx.receiptImg;
+  window.openModal('receiptViewModal');
+};
+
+window.pasteBankNotification = async function () {
+  let text = '';
+  try {
+    if (navigator?.clipboard?.readText) {
+      text = await navigator.clipboard.readText();
+    }
+  } catch {}
+  if (!text) {
+    showToast('الصق نص إشعار سوبر كي أو البنك في مربع الإدخال واضغط تسجيل');
+    const inp = document.getElementById('smartTextInput');
+    if (inp) inp.focus();
+    return;
+  }
+  const parsed = parseBankNotification(text);
+  if (!parsed) {
+    const inp = document.getElementById('smartTextInput');
+    if (inp) inp.value = text;
+    window.parseAndReview();
+    return;
+  }
+  const inp = document.getElementById('smartTextInput');
+  if (inp) inp.value = text;
+  window.instantSmartSave(false);
 };
 
 window.openManualEntry = function () {
@@ -1326,6 +1444,7 @@ window.openManualEntry = function () {
   document.getElementById('revTags').value = '';
   document.getElementById('revNote').value = '';
   document.getElementById('revPinQuick').checked = false;
+  window.clearReceiptDraft();
   window.toggleReviewPerson();
   document.getElementById('reviewBox').classList.remove('hidden');
 };
@@ -1343,12 +1462,14 @@ window.editTx = function (id) {
   document.getElementById('revTags').value = (tx.tags || []).join(' ');
   document.getElementById('revNote').value = tx.note || '';
   document.getElementById('revPinQuick').checked = false;
+  setReceiptDraftPreview(tx.receiptImg || '');
   window.toggleReviewPerson();
   document.getElementById('reviewBox').classList.remove('hidden');
   document.getElementById('reviewBox').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 };
 
 window.closeReviewBox = function () {
+  window.clearReceiptDraft();
   document.getElementById('reviewBox').classList.add('hidden');
 };
 
@@ -1364,6 +1485,7 @@ window.saveReviewedEntry = function () {
   const tags = tagsRaw ? tagsRaw.split(/\s+/).map((t) => (t.startsWith('#') ? t : `#${t}`)) : [];
   const note = document.getElementById('revNote').value.trim();
   const pinQuick = document.getElementById('revPinQuick').checked;
+  const receiptImg = draftReceiptImg || '';
 
   if (!amount || amount <= 0) {
     showToast('أدخل مبلغاً صحيحاً');
@@ -1373,7 +1495,7 @@ window.saveReviewedEntry = function () {
   if (editId) {
     const existing = appState.transactions.find((t) => t.id === editId);
     if (existing) {
-      Object.assign(existing, { type, amount, desc, category, person, tags, note });
+      Object.assign(existing, { type, amount, desc, category, person, tags, note, receiptImg });
     }
   } else {
     appState.transactions.unshift({
@@ -1387,6 +1509,7 @@ window.saveReviewedEntry = function () {
       person,
       tags,
       note,
+      receiptImg,
       addedBy: fund.member || 'أنا',
       createdAt: new Date().toISOString()
     });
@@ -1948,6 +2071,7 @@ window.renderTransactions = function () {
           </div>
         </div>
         <div class="tx-actions">
+          ${t.receiptImg ? `<button class="icon-btn" style="padding:5px 12px; font-size:0.76rem; color:var(--accent);" onclick="viewTxReceipt('${escapeHtml(t.id)}')">عرض الوصل</button>` : ''}
           <button class="icon-btn" style="padding:5px 12px; font-size:0.76rem;" onclick="repeatTx('${escapeHtml(t.id)}')">تكرار</button>
           <button class="icon-btn" style="padding:5px 12px; font-size:0.76rem;" onclick="editTx('${escapeHtml(t.id)}')">تعديل</button>
           <button class="icon-btn" style="padding:5px 12px; font-size:0.76rem; color:var(--danger);" onclick="deleteTx('${escapeHtml(t.id)}')">حذف</button>
@@ -3107,12 +3231,20 @@ window.copySharedInviteLink = async function (shareId) {
 };
 
 try {
-  const joinParam = new URLSearchParams(window.location.search).get('join');
+  const urlParams = new URLSearchParams(window.location.search);
+  const joinParam = urlParams.get('join');
   if (joinParam) {
     const inp = document.getElementById('sharedFundJoinInput');
     if (inp) inp.value = joinParam;
     window.openModal('sharedFundModal');
     window.history.replaceState({}, '', window.location.pathname);
+  }
+  const sharedText = urlParams.get('shared_text') || urlParams.get('title');
+  if (sharedText) {
+    const inp = document.getElementById('smartTextInput');
+    if (inp) inp.value = sharedText.trim();
+    window.history.replaceState({}, '', window.location.pathname);
+    setTimeout(() => window.parseAndReview(), 150);
   }
 } catch {}
 

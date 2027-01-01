@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=47" />
+  <link rel="stylesheet" href="./styles.css?v=48" />
 </head>
 <body>
   <div class="container">
@@ -142,8 +142,11 @@
       </div>
       <div class="price-memory-hint hidden" id="priceMemoryHint"></div>
 
-      <!-- Quick Recurring Templates -->
+      <!-- Quick Recurring Templates & Time-Aware Shortcuts -->
       <div class="quick-pins-row" id="quickPinsRow"></div>
+
+      <!-- Quick Financial Notes & Reminders Strip -->
+      <div id="quickNotesStrip" style="margin-top:8px;"></div>
 
       <!-- Review / Edit Box -->
       <div class="review-box hidden" id="reviewBox">
@@ -452,6 +455,7 @@
         <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); openTransferModal();">تحويل مبلغ بين الصناديق</button>
         <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); pasteBankNotification();">لصق إشعار بنكي (سوبر كي / زين كاش)</button>
         <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); openBillsModal();">تذكير الفواتير والاشتراكات الثابتة</button>
+        <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); openNotesModal();">المفكرة والتذكيرات المالية</button>
         <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); shareActiveFund();">نسخ رابط مشاركة الصندوق</button>
         <button class="menu-item-btn hidden" id="cloudSignOutBtn" style="color:var(--danger);" onclick="closeModal('actionsMenuModal'); cloudAuthSignOut && cloudAuthSignOut();">تسجيل الخروج من Google</button>
       </div>
@@ -658,9 +662,25 @@
     </div>
   </div>
 
+  <!-- Quick Financial Notes Modal -->
+  <div class="modal hidden" id="notesModal" onclick="if(event.target===this) closeModal('notesModal')">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>المفكرة والتذكيرات المالية</h3>
+        <button class="icon-btn" onclick="closeModal('notesModal')">✕</button>
+      </div>
+      <div id="notesModalList" style="margin-bottom:14px; max-height:240px; overflow-y:auto;"></div>
+      <label class="field-label">نص التذكير أو الملاحظة</label>
+      <input id="noteTextInput" type="text" class="field-input" placeholder="مثال: باجر أدفع للمولدة أو تبديل دهن السيارة" onkeydown="if(event.key==='Enter') createFinancialNote()" />
+      <label class="field-label">المبلغ المتوقع (اختياري - د.ع)</label>
+      <input id="noteAmountInput" type="number" min="0" step="any" class="field-input" placeholder="مثال: 25000" onkeydown="if(event.key==='Enter') createFinancialNote()" />
+      <button class="primary-btn" style="width:100%; margin-top:14px;" onclick="createFinancialNote()">+ حفظ الملاحظة</button>
+    </div>
+  </div>
+
   <canvas id="statementCanvas" style="display:none;"></canvas>
   <div class="toast" id="toast">تم الحفظ</div>
-  <script type="module" src="./firebase-cloud.js?v=47"></script>
-  <script src="./app.js?v=47"></script>
+  <script type="module" src="./firebase-cloud.js?v=48"></script>
+  <script src="./app.js?v=48"></script>
 </body>
 </html>

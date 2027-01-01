@@ -31,7 +31,8 @@ function defaultState() {
     archives: [],
     goals: [],
     bills: [],
-    installments: []
+    installments: [],
+    notes: []
   };
 }
 
@@ -67,7 +68,8 @@ function loadState() {
           archives: Array.isArray(parsed.archives) ? parsed.archives : [],
           goals: Array.isArray(parsed.goals) ? parsed.goals : [],
           bills: Array.isArray(parsed.bills) ? parsed.bills : [],
-          installments: Array.isArray(parsed.installments) ? parsed.installments : []
+          installments: Array.isArray(parsed.installments) ? parsed.installments : [],
+          notes: Array.isArray(parsed.notes) ? parsed.notes : []
         };
       }
     }
@@ -134,7 +136,8 @@ window.__applyCloudState = function (data) {
     archives: Array.isArray(data.archives) ? data.archives : [],
     goals: Array.isArray(data.goals) ? data.goals : [],
     bills: Array.isArray(data.bills) ? data.bills : [],
-    installments: Array.isArray(data.installments) ? data.installments : []
+    installments: Array.isArray(data.installments) ? data.installments : [],
+    notes: Array.isArray(data.notes) ? data.notes : []
   };
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch {}
   if (typeof window.cloudWatchSharedFunds === 'function') {
@@ -1698,6 +1701,47 @@ window.removeQuickPin = function (id, evt) {
   renderQuickPins();
 };
 
+window.getTimeAwareShortcuts = function (hourOverride) {
+  const h = typeof hourOverride === 'number' ? hourOverride : new Date().getHours();
+  if (h >= 5 && h < 12) {
+    return {
+      period: 'صباح الخير',
+      items: [
+        { desc: 'ريوك', category: 'طعام ومشروبات', amount: 3000 },
+        { desc: 'قهوة / شاي', category: 'طعام ومشروبات', amount: 2000 },
+        { desc: 'خط / نقل', category: 'نقل ومواصلات', amount: 5000 }
+      ]
+    };
+  }
+  if (h >= 12 && h < 17) {
+    return {
+      period: 'وقت الغداء',
+      items: [
+        { desc: 'غداء', category: 'طعام ومشروبات', amount: 8000 },
+        { desc: 'كافيه / عصير', category: 'طعام ومشروبات', amount: 4000 },
+        { desc: 'تكسي', category: 'نقل ومواصلات', amount: 5000 }
+      ]
+    };
+  }
+  return {
+    period: 'مساء الخير',
+    items: [
+      { desc: 'عشاء', category: 'طعام ومشروبات', amount: 8000 },
+      { desc: 'مسواك', category: 'طعام ومشروبات', amount: 15000 },
+      { desc: 'بانزين', category: 'نقل ومواصلات', amount: 20000 }
+    ]
+  };
+};
+
+window.triggerTimeShortcut = function (desc, amount, category) {
+  window.openManualEntry();
+  document.getElementById('revDesc').value = desc;
+  document.getElementById('revAmount').value = amount || '';
+  if (category) document.getElementById('revCat').value = category;
+  document.getElementById('reviewBoxTitle').textContent = `اختصار سريع: ${desc}`;
+  document.getElementById('revAmount').focus();
+};
+
 function renderQuickPins() {
   const row = document.getElementById('quickPinsRow');
   if (!row) return;
@@ -1712,10 +1756,13 @@ function renderQuickPins() {
   // Auto-detect top 3 most-frequent expenses in this fund (excluding already pinned)
   const pinnedNames = new Set(appState.quickPins.map((q) => normalizeArabic(q.desc).toLowerCase()));
   const freq = {};
+  const lastPriceByKey = {};
   for (const t of appState.transactions) {
     if (t.fundId !== fund.id || t.type !== 'expense' || !t.desc) continue;
     const key = normalizeArabic(t.desc).toLowerCase().trim();
-    if (!key || pinnedNames.has(key)) continue;
+    if (!key) continue;
+    if (!lastPriceByKey[key]) lastPriceByKey[key] = t.amount;
+    if (pinnedNames.has(key)) continue;
     if (!freq[key]) freq[key] = { count: 0, desc: t.desc, amount: t.amount, category: t.category };
     freq[key].count += 1;
   }
@@ -1724,14 +1771,149 @@ function renderQuickPins() {
     .sort((a, b) => b.count - a.count)
     .slice(0, 3);
 
+  const autoNames = new Set(autoTop.map((a) => normalizeArabic(a.desc).toLowerCase()));
   const autoHtml = autoTop.map((a) => `
     <button class="quick-pin-btn" style="border-style:dashed;" onclick="triggerAutoQuick('${escapeHtml(a.desc)}', ${Number(a.amount)}, '${escapeHtml(a.category)}')" title="اختصار ذكي متكرر">
       <span>+ ${escapeHtml(a.desc)} (${formatIQD(a.amount)})</span>
     </button>
   `).join('');
 
-  row.innerHTML = pinnedHtml + autoHtml;
+  // Time-aware smart shortcuts (#5)
+  const timeSlot = window.getTimeAwareShortcuts();
+  const timeItems = timeSlot.items.filter((it) => {
+    const k = normalizeArabic(it.desc).toLowerCase();
+    return !pinnedNames.has(k) && !autoNames.has(k);
+  });
+  const timeHtml = timeItems.map((it) => {
+    const k = normalizeArabic(it.desc).toLowerCase();
+    const suggestedAmt = lastPriceByKey[k] || it.amount;
+    return `
+      <button class="quick-pin-btn" style="border-color:rgba(16,185,129,0.28); background:rgba(16,185,129,0.06);" onclick="triggerTimeShortcut('${escapeHtml(it.desc)}', ${Number(suggestedAmt)}, '${escapeHtml(it.category)}')" title="اختصار مقترح (${escapeHtml(timeSlot.period)})">
+        <span>${escapeHtml(it.desc)}</span>
+      </button>
+    `;
+  }).join('');
+
+  row.innerHTML = pinnedHtml + autoHtml + timeHtml;
 }
+
+// --- QUICK FINANCIAL NOTES & REMINDERS (#6) ---
+function renderQuickNotes() {
+  const strip = document.getElementById('quickNotesStrip');
+  if (!strip) return;
+  const fund = getActiveFund();
+  const activeNotes = (appState.notes || []).filter((n) => n.fundId === fund.id && !n.done);
+  if (!activeNotes.length) {
+    strip.innerHTML = `
+      <div style="display:flex; justify-content:flex-end;">
+        <button type="button" class="icon-btn" style="padding:4px 10px; font-size:0.74rem; color:var(--muted);" onclick="openNotesModal()">+ ملاحظة أو تذكير مالي</button>
+      </div>
+    `;
+    return;
+  }
+  const itemsHtml = activeNotes.slice(0, 3).map((n) => `
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 10px; border-radius:10px; background:var(--surface-elevated); border:1px solid var(--border); font-size:0.8rem;">
+      <div style="display:flex; align-items:center; gap:7px; min-width:0; flex:1;">
+        <input type="checkbox" onchange="toggleFinancialNote('${escapeHtml(n.id)}')" title="تم الإنجاز" style="cursor:pointer;" />
+        <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(n.text)}${n.amount > 0 ? ` <strong style="color:var(--accent);">(${formatIQD(n.amount)})</strong>` : ''}</span>
+      </div>
+      <div style="display:flex; gap:4px; flex-shrink:0;">
+        <button type="button" class="icon-btn" style="padding:2px 7px; font-size:0.72rem; color:var(--accent);" onclick="convertNoteToTx('${escapeHtml(n.id)}')" title="تسجيل كمعاملة">تسجيل</button>
+        <button type="button" class="icon-btn" style="padding:2px 6px; font-size:0.72rem; color:var(--danger);" onclick="deleteFinancialNote('${escapeHtml(n.id)}')" title="حذف">✕</button>
+      </div>
+    </div>
+  `).join('');
+  strip.innerHTML = `
+    <div style="display:flex; flex-direction:column; gap:6px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.76rem; color:var(--muted);">
+        <span>ملاحظات وتذكيرات (${activeNotes.length})</span>
+        <button type="button" class="icon-btn" style="padding:2px 8px; font-size:0.72rem;" onclick="openNotesModal()">+ إضافة / الكل</button>
+      </div>
+      ${itemsHtml}
+    </div>
+  `;
+}
+
+window.openNotesModal = function () {
+  renderNotesModalList();
+  window.openModal('notesModal');
+};
+
+function renderNotesModalList() {
+  const box = document.getElementById('notesModalList');
+  if (!box) return;
+  const fund = getActiveFund();
+  const list = (appState.notes || []).filter((n) => n.fundId === fund.id);
+  if (!list.length) {
+    box.innerHTML = '<div style="font-size:0.82rem; color:var(--muted);">لا توجد ملاحظات أو تذكيرات مالية بعد.</div>';
+    return;
+  }
+  box.innerHTML = list.map((n) => `
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 10px; border:1px solid var(--border); border-radius:10px; margin-bottom:6px; font-size:0.84rem; opacity:${n.done ? '0.55' : '1'};">
+      <div style="display:flex; align-items:center; gap:8px; min-width:0; flex:1;">
+        <input type="checkbox" ${n.done ? 'checked' : ''} onchange="toggleFinancialNote('${escapeHtml(n.id)}')" />
+        <span style="text-decoration:${n.done ? 'line-through' : 'none'};">${escapeHtml(n.text)}${n.amount > 0 ? ` · <strong>${formatIQD(n.amount)}</strong>` : ''}</span>
+      </div>
+      <div style="display:flex; gap:5px;">
+        ${!n.done ? `<button type="button" class="icon-btn" style="padding:3px 8px; font-size:0.74rem; color:var(--accent);" onclick="convertNoteToTx('${escapeHtml(n.id)}'); closeModal('notesModal');">تسجيل</button>` : ''}
+        <button type="button" class="icon-btn" style="padding:3px 8px; font-size:0.74rem; color:var(--danger);" onclick="deleteFinancialNote('${escapeHtml(n.id)}')">✕</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+window.createFinancialNote = function () {
+  const textEl = document.getElementById('noteTextInput');
+  const amtEl = document.getElementById('noteAmountInput');
+  const text = (textEl?.value || '').trim();
+  const amount = Math.max(0, parseFloat(amtEl?.value) || 0);
+  if (!text) { showToast('اكتب نص الملاحظة أولاً'); return; }
+  if (!appState.notes) appState.notes = [];
+  appState.notes.unshift({
+    id: 'note_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+    fundId: getActiveFund().id,
+    text,
+    amount,
+    done: false,
+    createdAt: new Date().toISOString()
+  });
+  saveState();
+  if (textEl) textEl.value = '';
+  if (amtEl) amtEl.value = '';
+  renderNotesModalList();
+  renderQuickNotes();
+  showToast('تم حفظ الملاحظة');
+};
+
+window.toggleFinancialNote = function (id) {
+  const n = (appState.notes || []).find((x) => x.id === id);
+  if (!n) return;
+  n.done = !n.done;
+  saveState();
+  renderNotesModalList();
+  renderQuickNotes();
+};
+
+window.deleteFinancialNote = function (id) {
+  appState.notes = (appState.notes || []).filter((x) => x.id !== id);
+  saveState();
+  renderNotesModalList();
+  renderQuickNotes();
+};
+
+window.convertNoteToTx = function (id) {
+  const n = (appState.notes || []).find((x) => x.id === id);
+  if (!n) return;
+  window.openManualEntry();
+  document.getElementById('revDesc').value = n.text;
+  if (n.amount > 0) document.getElementById('revAmount').value = n.amount;
+  document.getElementById('revCat').value = suggestCategory(n.text, 'expense');
+  document.getElementById('reviewBoxTitle').textContent = 'تحويل الملاحظة لمعاملة';
+  n.done = true;
+  saveState();
+  renderQuickNotes();
+  document.getElementById('reviewBox').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+};
 
 window.triggerAutoQuick = function (desc, amount, category) {
   const fund = getActiveFund();
@@ -3037,6 +3219,7 @@ try {
 window.renderAll = function () {
   renderFundSelector();
   renderQuickPins();
+  renderQuickNotes();
   checkPaydayCycle();
   const fund = getActiveFund();
   const sum = computeFundSummary(fund.id);

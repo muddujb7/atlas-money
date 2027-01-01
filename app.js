@@ -1886,7 +1886,7 @@ window.openShareStatementImage = async function () {
   ctx.textAlign = 'right';
   ctx.fillStyle = '#10b981';
   ctx.font = "800 38px 'Cairo', sans-serif";
-  ctx.fillText(`أطلس المالي · ${fund.name}`, W - 64, 92);
+  ctx.fillText(`محفظتك · ${fund.name}`, W - 64, 92);
 
   ctx.textAlign = 'left';
   ctx.fillStyle = '#94a3b8';
@@ -1953,12 +1953,12 @@ window.openShareStatementImage = async function () {
   ctx.fillStyle = '#64748b';
   ctx.font = "600 22px 'Cairo', sans-serif";
   const extra = sum.list.length > 25 ? ` · وعرض أحدث 25 من أصل ${sum.list.length} معاملة` : '';
-  ctx.fillText(`أطلس: تتبّع المصاريف والديون${extra}`, W / 2, H - 46);
+  ctx.fillText(`محفظتك: تتبّع المصاريف والديون${extra}`, W / 2, H - 46);
 
   lastStatementDataUrl = canvas.toDataURL('image/png');
   document.getElementById('statementPreviewImg').src = lastStatementDataUrl;
   document.getElementById('statementDownloadLink').href = lastStatementDataUrl;
-  document.getElementById('statementDownloadLink').download = `atlas-${fund.name}-${new Date().toISOString().slice(0, 10)}.png`;
+  document.getElementById('statementDownloadLink').download = `mahfaztak-${fund.name}-${new Date().toISOString().slice(0, 10)}.png`;
   window.openModal('shareImageModal');
 };
 
@@ -1967,9 +1967,9 @@ window.shareGeneratedStatement = async function () {
   try {
     const res = await fetch(lastStatementDataUrl);
     const blob = await res.blob();
-    const file = new File([blob], 'atlas-statement.png', { type: 'image/png' });
+    const file = new File([blob], 'mahfaztak-statement.png', { type: 'image/png' });
     if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-      await navigator.share({ title: 'كشف المصاريف - أطلس المالي', files: [file] });
+      await navigator.share({ title: 'كشف المصاريف - محفظتك', files: [file] });
       return;
     }
   } catch {}

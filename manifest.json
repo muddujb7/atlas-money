@@ -1,12 +1,12 @@
 {
-  "name": "أطلس | تتبّع المصاريف والديون",
-  "short_name": "أطلس",
+  "name": "محفظتك | تتبّع المصاريف والديون",
+  "short_name": "محفظتك",
   "description": "تطبيق عربي لتتبّع المصاريف والدخل والديون مع الإدخال الصوتي باللهجة العراقية",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0a0f1a",
-  "theme_color": "#10b981"
+  "background_color": "#09090b",
+  "theme_color": "#09090b"
 }

@@ -852,6 +852,15 @@ window.savePaydaySettings = function () {
   fund.payday = rawDay > 0 ? Math.min(30, Math.max(1, rawDay)) : 0;
   fund.salaryAmount = Math.max(0, parseFloat(document.getElementById('paydaySalaryInput').value) || 0);
   fund.autoAddSalary = document.getElementById('paydayAutoAdd').checked;
+  if (fund.payday > 0 && fund.salaryAmount > 0) {
+    const range = getPaydayCycleRange(fund.payday);
+    const alreadyLogged = appState.transactions.some(
+      (t) => t.fundId === fund.id && t.type === 'income' && t.desc.includes(range.cycleKey)
+    );
+    if (!alreadyLogged) {
+      fund.lastSalaryCycleKey = '';
+    }
+  }
   saveState();
   window.closeModal('paydayModal');
   checkPaydayCycle();

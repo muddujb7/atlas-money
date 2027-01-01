@@ -406,7 +406,108 @@ window.handleVoiceCommand = function (rawText, fromVoice = true) {
     return;
   }
 
-  // 2. Smart Iraqi Voice Q&A (speaks back ONLY on questions)
+  // 2. Action & Reset commands (silent — checked before Q&A)
+  if (/(?:صفر|تصفير|امسح|احذف|شيل|فرغ)\s*(?:كل\s*)?(?:ال)?(?:مصاريف|مصاريفي|صرفيات|صرفياتي)/.test(norm) && !/\d/.test(norm)) {
+    const fund = getActiveFund();
+    const before = appState.transactions.length;
+    appState.transactions = appState.transactions.filter((t) => !(t.fundId === fund.id && t.type === 'expense'));
+    saveState();
+    window.renderAll();
+    replyAction(before === appState.transactions.length ? 'لا توجد مصاريف لتصفيرها' : '✓ تم تصفير المصاريف بالكامل');
+    return;
+  }
+  if (/(?:صفر|تصفير|امسح|احذف|شيل|فرغ)\s*(?:كل\s*)?(?:ال)?(?:دخل|دخلي|واردات|رواتب|الراتب)/.test(norm) && !/\d/.test(norm)) {
+    const fund = getActiveFund();
+    const before = appState.transactions.length;
+    appState.transactions = appState.transactions.filter((t) => !(t.fundId === fund.id && t.type === 'income'));
+    saveState();
+    window.renderAll();
+    replyAction(before === appState.transactions.length ? 'لا يوجد دخل لتصفيره' : '✓ تم تصفير الدخل بالكامل');
+    return;
+  }
+  if (/(?:صفر|تصفير|امسح|احذف|شيل|فرغ)\s*(?:كل\s*)?(?:ال)?(?:ديون|ديوني)/.test(norm) && !/\d/.test(norm)) {
+    const fund = getActiveFund();
+    const before = appState.transactions.length;
+    appState.transactions = appState.transactions.filter((t) => !(t.fundId === fund.id && (t.type === 'lent' || t.type === 'borrowed')));
+    saveState();
+    window.renderAll();
+    replyAction(before === appState.transactions.length ? 'لا توجد ديون لتصفيرها' : '✓ تم تصفير الديون بالكامل');
+    return;
+  }
+  if (/(?:صفر|تصفير|امسح|احذف|فرغ)\s*(?:ال)?(?:صندوق|حساب|كلشي|كل\s*شي|الكل|جميع\s*المعاملات)/.test(norm) && !/\d/.test(norm)) {
+    const fund = getActiveFund();
+    appState.transactions = appState.transactions.filter((t) => t.fundId !== fund.id);
+    saveState();
+    window.renderAll();
+    replyAction(`✓ تم تصفير صندوق "${fund.name}" بالكامل`);
+    return;
+  }
+  const addMatch = norm.match(/^(?:اريد\s*)?(?:ضيف|سجل|افتح\s*اضافه)\s*(?:ال)?(دخل|راتب|مصروف|دين|قرض)$/);
+  if (addMatch) {
+    const kind = addMatch[1];
+    window.openManualEntry();
+    const revType = document.getElementById('revType');
+    const revCat = document.getElementById('revCat');
+    const revDesc = document.getElementById('revDesc');
+    if (kind === 'دخل' || kind === 'راتب') {
+      if (revType) revType.value = 'income';
+      if (revCat) revCat.value = 'دخل وراتب';
+      if (revDesc) revDesc.value = kind;
+    } else if (kind === 'دين' || kind === 'قرض') {
+      if (revType) revType.value = kind === 'قرض' ? 'lent' : 'borrowed';
+      if (revCat) revCat.value = 'ديون وتسويات';
+    }
+    window.toggleReviewPerson();
+    const amtEl = document.getElementById('revAmount');
+    if (amtEl && amtEl.focus) amtEl.focus();
+    replyAction(`أدخل مبلغ ال${kind} واحفظه`);
+    return;
+  }
+  if (/^(?:امسح|احذف|شيل|تراجع\s+عن)\s*(?:اخر\s*(?:معامله|قيد|شي|عمليه))?$/.test(norm) || /^تراجع$/.test(norm)) {
+    const fund = getActiveFund();
+    const idx = appState.transactions.findIndex((t) => t.fundId === fund.id);
+    if (idx === -1) {
+      replyAction('لا توجد معاملات لحذفها');
+      return;
+    }
+    const removed = appState.transactions.splice(idx, 1)[0];
+    saveState();
+    window.renderAll();
+    replyAction(`تم حذف آخر معاملة: ${removed.desc}`);
+    return;
+  }
+  if (/(?:افتح|سوي|شارك|صور|توليد)\s*(?:ال)?(?:كشف|صوره|مشاركه)/.test(norm)) {
+    window.openShareStatementImage();
+    replyAction('تم تجهيز صورة كشف المصاريف');
+    return;
+  }
+  if (/(?:افتح|ضبط|غير|تعديل)\s*(?:موعد\s*)?(?:الراتب|الدوره)/.test(norm) && !/\d/.test(norm)) {
+    window.openPaydayModal();
+    replyAction('تم فتح إعدادات موعد الراتب');
+    return;
+  }
+  if (/(?:افتح|ضبط|غير)\s*(?:سقف\s*)?(?:الميزانيه|السقف)/.test(norm) && !/\d/.test(norm)) {
+    window.openBudgetModal();
+    replyAction('تم فتح سقف الميزانية');
+    return;
+  }
+  if (/(?:الوضع\s*الليلي|الوضع\s*النهاري|غير\s*المظهر|بدل\s*الثيم)/.test(norm)) {
+    window.toggleTheme();
+    replyAction('تم تبديل المظهر');
+    return;
+  }
+  const fundSwitch = norm.match(/(?:حول|انتقل|افتح\s*صندوق|غير\s*الصندوق)\s+(?:الى\s+|ل)?(.+)/);
+  if (fundSwitch) {
+    const targetName = fundSwitch[1].trim();
+    const match = appState.funds.find((f) => normalizeArabic(f.name).toLowerCase().includes(targetName));
+    if (match) {
+      window.switchFund(match.id);
+      replyAction(`تم التحويل إلى صندوق ${match.name}`);
+      return;
+    }
+  }
+
+  // 3. Smart Iraqi Voice Q&A (speaks back ONLY on questions)
   if (!/\d/.test(norm)) {
     const fund = getActiveFund();
     const sum = computeFundSummary(fund.id);
@@ -514,107 +615,6 @@ window.handleVoiceCommand = function (rawText, fromVoice = true) {
       } else {
         replyQuestion(`إلك يم الناس ${formatIQD(sum.lent)}، وعليك للناس ${formatIQD(sum.borrowed)}.`);
       }
-      return;
-    }
-  }
-
-  // 3. Action commands (silent)
-  if (/(?:صفر|تصفير|امسح|احذف|شيل|فرغ)\s*(?:كل\s*)?(?:ال)?(?:مصاريف|مصاريفي|صرفيات|صرفياتي)/.test(norm) && !/\d/.test(norm)) {
-    const fund = getActiveFund();
-    const before = appState.transactions.length;
-    appState.transactions = appState.transactions.filter((t) => !(t.fundId === fund.id && t.type === 'expense'));
-    saveState();
-    window.renderAll();
-    replyAction(before === appState.transactions.length ? 'لا توجد مصاريف لتصفيرها' : '✓ تم تصفير المصاريف بالكامل');
-    return;
-  }
-  if (/(?:صفر|تصفير|امسح|احذف|شيل|فرغ)\s*(?:كل\s*)?(?:ال)?(?:دخل|دخلي|واردات|رواتب|الراتب)/.test(norm) && !/\d/.test(norm)) {
-    const fund = getActiveFund();
-    const before = appState.transactions.length;
-    appState.transactions = appState.transactions.filter((t) => !(t.fundId === fund.id && t.type === 'income'));
-    saveState();
-    window.renderAll();
-    replyAction(before === appState.transactions.length ? 'لا يوجد دخل لتصفيره' : '✓ تم تصفير الدخل بالكامل');
-    return;
-  }
-  if (/(?:صفر|تصفير|امسح|احذف|شيل|فرغ)\s*(?:كل\s*)?(?:ال)?(?:ديون|ديوني)/.test(norm) && !/\d/.test(norm)) {
-    const fund = getActiveFund();
-    const before = appState.transactions.length;
-    appState.transactions = appState.transactions.filter((t) => !(t.fundId === fund.id && (t.type === 'lent' || t.type === 'borrowed')));
-    saveState();
-    window.renderAll();
-    replyAction(before === appState.transactions.length ? 'لا توجد ديون لتصفيرها' : '✓ تم تصفير الديون بالكامل');
-    return;
-  }
-  if (/(?:صفر|تصفير|امسح|احذف|فرغ)\s*(?:ال)?(?:صندوق|حساب|كلشي|كل\s*شي|الكل|جميع\s*المعاملات)/.test(norm) && !/\d/.test(norm)) {
-    const fund = getActiveFund();
-    appState.transactions = appState.transactions.filter((t) => t.fundId !== fund.id);
-    saveState();
-    window.renderAll();
-    replyAction(`✓ تم تصفير صندوق "${fund.name}" بالكامل`);
-    return;
-  }
-  const addMatch = norm.match(/^(?:اريد\s*)?(?:ضيف|سجل|افتح\s*اضافه)\s*(?:ال)?(دخل|راتب|مصروف|دين|قرض)$/);
-  if (addMatch) {
-    const kind = addMatch[1];
-    window.openManualEntry();
-    const revType = document.getElementById('revType');
-    const revCat = document.getElementById('revCat');
-    const revDesc = document.getElementById('revDesc');
-    if (kind === 'دخل' || kind === 'راتب') {
-      if (revType) revType.value = 'income';
-      if (revCat) revCat.value = 'دخل وراتب';
-      if (revDesc) revDesc.value = kind;
-    } else if (kind === 'دين' || kind === 'قرض') {
-      if (revType) revType.value = kind === 'قرض' ? 'lent' : 'borrowed';
-      if (revCat) revCat.value = 'ديون وتسويات';
-    }
-    window.toggleReviewPerson();
-    const amtEl = document.getElementById('revAmount');
-    if (amtEl && amtEl.focus) amtEl.focus();
-    replyAction(`أدخل مبلغ ال${kind} واحفظه`);
-    return;
-  }
-  if (/^(?:امسح|احذف|شيل|تراجع\s+عن)\s*(?:اخر\s*(?:معامله|قيد|شي|عمليه))?$/.test(norm) || /^تراجع$/.test(norm)) {
-    const fund = getActiveFund();
-    const idx = appState.transactions.findIndex((t) => t.fundId === fund.id);
-    if (idx === -1) {
-      replyAction('لا توجد معاملات لحذفها');
-      return;
-    }
-    const removed = appState.transactions.splice(idx, 1)[0];
-    saveState();
-    window.renderAll();
-    replyAction(`تم حذف آخر معاملة: ${removed.desc}`);
-    return;
-  }
-  if (/(?:افتح|سوي|شارك|صور|توليد)\s*(?:ال)?(?:كشف|صوره|مشاركه)/.test(norm)) {
-    window.openShareStatementImage();
-    replyAction('تم تجهيز صورة كشف المصاريف');
-    return;
-  }
-  if (/(?:افتح|ضبط|غير|تعديل)\s*(?:موعد\s*)?(?:الراتب|الدوره)/.test(norm) && !/\d/.test(norm)) {
-    window.openPaydayModal();
-    replyAction('تم فتح إعدادات موعد الراتب');
-    return;
-  }
-  if (/(?:افتح|ضبط|غير)\s*(?:سقف\s*)?(?:الميزانيه|السقف)/.test(norm) && !/\d/.test(norm)) {
-    window.openBudgetModal();
-    replyAction('تم فتح سقف الميزانية');
-    return;
-  }
-  if (/(?:الوضع\s*الليلي|الوضع\s*النهاري|غير\s*المظهر|بدل\s*الثيم)/.test(norm)) {
-    window.toggleTheme();
-    replyAction('تم تبديل المظهر');
-    return;
-  }
-  const fundSwitch = norm.match(/(?:حول|انتقل|افتح\s*صندوق|غير\s*الصندوق)\s+(?:الى\s+|ل)?(.+)/);
-  if (fundSwitch) {
-    const targetName = fundSwitch[1].trim();
-    const match = appState.funds.find((f) => normalizeArabic(f.name).toLowerCase().includes(targetName));
-    if (match) {
-      window.switchFund(match.id);
-      replyAction(`تم التحويل إلى صندوق ${match.name}`);
       return;
     }
   }

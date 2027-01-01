@@ -389,6 +389,24 @@ function extractAmountFromText(raw) {
     return applyIraqiFraction(base * 1000, frac);
   }
 
+  const mixedWordDigit = baseNorm.match(/(?:^|\s|ب)(?:([ا-ي]+)\s+و\s*(\d+)|(\d+)\s+و\s*(\d+))(?=$|\s)/);
+  if (mixedWordDigit) {
+    if (mixedWordDigit[1] && mixedWordDigit[2]) {
+      const wVal = mixedWordDigit[1] === 'الف' ? 1000 : (mixedWordDigit[1] === 'الفين' ? 2000 : ((WORD_NUMS[mixedWordDigit[1]] || 0) >= 100 ? WORD_NUMS[mixedWordDigit[1]] : (WORD_NUMS[mixedWordDigit[1]] || 0) * 1000));
+      const dVal = parseFloat(mixedWordDigit[2]);
+      if (wVal > 0 && dVal > 0 && dVal < 1000) {
+        return applyIraqiFraction(wVal + dVal, frac);
+      }
+    } else if (mixedWordDigit[3] && mixedWordDigit[4]) {
+      const bVal = parseFloat(mixedWordDigit[3]);
+      const dVal = parseFloat(mixedWordDigit[4]);
+      const bIqd = (bVal > 0 && bVal < 100) ? bVal * 1000 : bVal;
+      if (bIqd >= 1000 && dVal > 0 && dVal < 1000) {
+        return applyIraqiFraction(bIqd + dVal, frac);
+      }
+    }
+  }
+
   if (/(?:^|\s|ب)الفين(?=$|[\s.,،!؟])/.test(baseNorm)) return applyIraqiFraction(2000, frac);
   const wordMatches = baseNorm.match(/(?:^|\s|ب)([ا-ي]+)(?:\s+و\s*([ا-ي]+))?\s*(?:الف|الاف|الوف)(?:\s|$)/);
   if (wordMatches) {
@@ -464,7 +482,9 @@ function parseSmartSentence(rawText) {
     .replace(/\d+(?:[.,]\d+)?\s*(?:الف|الاف|مليون|دينار|د\.ع|k)?/gi, '')
     .replace(/(?:^|\s)(?:و\s*)?(?:الا|اله|إلا)\s*ربع(?=\s|$)/gi, ' ')
     .replace(/(?:^|\s)(?:و\s*)?ب?(?:ثلاث|ثلاثه|ثلث|تلث|تلت|تلاث)\s*(?:ارباع|اربع)(?=\s|$)/gi, ' ')
+    .replace(/(?:^|\s)(?:والله|يعني|تقريبا|اكلك|اكولك|اسمع|سجل\s*يمك|يمك|حبيبي|اليوم|هسه|قبل\s*شويه|عيني|فدوه|بربك|زين|خوش|على|يم|من|الى|في)(?=\s|$)/gi, ' ')
     .replace(new RegExp(`(?:^|\\s)(?:${amountWords}|الاف|بالف|الف|بالفين|الفين|وربع|بربع|ربع|ونص|بنص|نص|ونصف|نصف|مليون|دينار|ب|اشتريت|صرفت|صرف|دفعت|اخذت|الدخل|الوارد|ضيف|سجل|خلي)(?=\\s|$)`, 'gi'), ' ')
+    .replace(/^(?:و|ب)(?=\s)/g, '')
     .replace(/\s+/g, ' ')
     .trim();
   if (!desc) desc = type === 'income' ? 'دخل' : (type === 'expense' ? 'مصروف' : (person ? `دين (${person})` : 'دين'));
@@ -474,9 +494,32 @@ function parseSmartSentence(rawText) {
 }
 
 // --- VOICE FEEDBACK (TTS) & FULL VOICE CONTROL ---
+let ttsMuted = false;
+try { ttsMuted = localStorage.getItem('mahfaztak_tts_muted') === '1'; } catch {}
+
+function updateTtsMuteBtn() {
+  const btn = document.getElementById('ttsMuteBtn');
+  if (!btn) return;
+  btn.style.opacity = ttsMuted ? '0.5' : '1';
+  btn.innerHTML = ttsMuted
+    ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>'
+    : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>';
+}
+
+window.toggleTtsMute = function () {
+  ttsMuted = !ttsMuted;
+  try { localStorage.setItem('mahfaztak_tts_muted', ttsMuted ? '1' : '0'); } catch {}
+  if (ttsMuted) {
+    try { window.speechSynthesis?.cancel(); } catch {}
+  }
+  updateTtsMuteBtn();
+  triggerHaptic(8);
+  showToast(ttsMuted ? 'تم كتم الرد الصوتي' : 'تم تفعيل الرد الصوتي');
+};
+
 function speakArabic(text) {
   try {
-    if (typeof window === 'undefined' || !window.speechSynthesis) return;
+    if (ttsMuted || typeof window === 'undefined' || !window.speechSynthesis) return;
     window.speechSynthesis.cancel();
     const cleanText = String(text ?? '')
       .replace(/د\.?\s*ع/g, '')
@@ -545,6 +588,70 @@ window.handleVoiceCommand = function (rawText, fromVoice = true) {
     window.setTabByName('funds');
     replyAction('تم فتح الصناديق');
     return;
+  }
+
+  // 1b. Voice Undo ("تراجع" / "امسح آخر معاملة")
+  if (/^(?:تراجع|امسح\s*(?:ال)?معامله\s*(?:ال)?اخيره|امسح\s*اخر\s*معامله|احذف\s*اخر\s*معامله|الغاء\s*اخر\s*معامله)$/.test(norm)) {
+    const fund = getActiveFund();
+    const idx = appState.transactions.findIndex((t) => t.fundId === fund.id);
+    if (idx === -1) {
+      replyAction('ماكو أي معاملة للتراجع عنها');
+      return;
+    }
+    const [removed] = appState.transactions.splice(idx, 1);
+    saveState();
+    window.renderAll();
+    triggerHaptic(16);
+    replyAction(`تم التراجع وحذف "${removed.desc}" (${formatIQD(removed.amount)})`);
+    return;
+  }
+
+  // 1c. Pay Installment via Voice (e.g. "ادفع قسط السيارة")
+  const instPayMatch = norm.match(/^(?:ادفع|دفع|سدد)\s*(?:ال)?(?:قسط|جمعيه)\s*(.*)$/);
+  if (instPayMatch) {
+    const fund = getActiveFund();
+    const qName = (instPayMatch[1] || '').trim().replace(/^ال/, '');
+    const openInsts = (appState.installments || []).filter((i) => i.fundId === fund.id && i.paidMonths < i.totalMonths);
+    if (!openInsts.length) {
+      replyAction('ما عندك أي أقساط مفتوحة حالياً');
+      return;
+    }
+    const match = qName
+      ? openInsts.find((i) => normalizeArabic(i.name).toLowerCase().replace(/^ال/, '').includes(qName))
+      : openInsts[0];
+    if (!match) {
+      replyAction(`ما لكيت قسط باسم "${qName}"`);
+      return;
+    }
+    window.payInstallment(match.id);
+    if (inputEl) inputEl.value = '';
+    return;
+  }
+
+  // 1d. Pay / Settle Debt via Voice (e.g. "أحمد رجعلي 25 ألف" or "سددت لعلي 50 ألف")
+  const debtPayA = norm.match(/^([^\d\s]+)\s+(?:رجعلي|رجع|سددلي|سدد|انطاني|دفع)\s+(.+)$/);
+  const debtPayB = norm.match(/^(?:سددت|دفعت|رجعت)\s+(?:ل|الى\s+)?([^\d\s]+)\s+(.+)$/);
+  const debtPayMatch = debtPayA || debtPayB;
+  if (debtPayMatch) {
+    const targetPerson = debtPayMatch[1].trim();
+    const payAmt = extractAmountFromText(debtPayMatch[2]);
+    if (payAmt > 0 && targetPerson) {
+      const fund = getActiveFund();
+      const openDebts = appState.transactions.filter(
+        (t) => t.fundId === fund.id && (t.type === 'lent' || t.type === 'borrowed') && (t.paidAmount || 0) < t.amount
+      );
+      const debt = openDebts.find((t) => normalizeArabic(t.person || '').toLowerCase().includes(targetPerson));
+      if (debt) {
+        const remaining = debt.amount - (debt.paidAmount || 0);
+        const applied = Math.min(remaining, payAmt);
+        debt.paidAmount = (debt.paidAmount || 0) + applied;
+        saveState();
+        window.renderAll();
+        triggerHaptic(14);
+        replyAction(`تم تسجيل دفعة ${debt.person} (${formatIQD(applied)})`);
+        return;
+      }
+    }
   }
 
   // 2. Safe Action commands (manual-only for destructive/overwrite edits)
@@ -934,9 +1041,10 @@ function pickBestTranscriptAlternative(result) {
     if (!t) continue;
     const norm = fuzzyCorrectText(t);
     let score = (result[j]?.confidence || 0.5) * 10;
-    if (/\d/.test(norm)) score += 6;
-    if (/الف|الاف|مليون|خمسميه|ميتين|دخل|صرف|رصيد|افتح/.test(norm)) score += 8;
-    if (extractAmountFromText(norm) > 0) score += 5;
+    if (/\d/.test(norm)) score += 12;
+    if (/الف|الاف|الفين|مليون|خمسميه|ميتين|ربع|نص|ارباع|دخل|صرف|رصيد|افتح|قسط|تراجع|رجعلي|سدد/.test(norm)) score += 16;
+    if (extractAmountFromText(norm) > 0) score += 25;
+    if (suggestCategory(norm, 'expense') !== 'أخرى') score += 12;
     if (score > bestScore) {
       bestScore = score;
       best = t;
@@ -945,7 +1053,15 @@ function pickBestTranscriptAlternative(result) {
   return best;
 }
 
-// --- VOICE RECOGNITION (ar-IQ, HIGH-SENSITIVITY + SAFARI COMPATIBLE) ---
+let silenceAutoSaveTimer = null;
+function clearSilenceTimer() {
+  if (silenceAutoSaveTimer) {
+    clearTimeout(silenceAutoSaveTimer);
+    silenceAutoSaveTimer = null;
+  }
+}
+
+// --- VOICE RECOGNITION (ar-IQ, HIGH-SENSITIVITY + SILENCE AUTO-SAVE) ---
 window.toggleVoiceInput = async function () {
   // Immediately silence any active voice assistant speech when mic is tapped
   try {
@@ -953,6 +1069,7 @@ window.toggleVoiceInput = async function () {
       window.speechSynthesis.cancel();
     }
   } catch {}
+  clearSilenceTimer();
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) {
     showToast('متصفحك لا يدعم الميكروفون — اكتب النص مباشرة بالمربع');
@@ -1015,8 +1132,21 @@ window.toggleVoiceInput = async function () {
           interim = `${interim} ${piece}`.trim();
         }
       }
+      const combined = `${finalVoiceTranscript} ${interim}`.trim();
       if (inputEl) {
-        inputEl.value = `${finalVoiceTranscript} ${interim}`.trim();
+        inputEl.value = combined;
+      }
+      if (!isSafariOrIOS && wantListening && combined) {
+        clearSilenceTimer();
+        silenceAutoSaveTimer = setTimeout(() => {
+          if (!wantListening) return;
+          wantListening = false;
+          isListening = false;
+          setVoiceUiState(false);
+          try { if (recognition) recognition.stop(); } catch {}
+          const textToSave = ((inputEl && inputEl.value) || finalVoiceTranscript || '').trim();
+          if (textToSave) window.handleVoiceCommand(textToSave, true);
+        }, 2100);
       }
     };
 
@@ -2892,6 +3022,7 @@ try {
   }
 } catch {}
 
+updateTtsMuteBtn();
 populateCategorySelects();
 window.renderAll();
 

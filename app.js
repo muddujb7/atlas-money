@@ -76,9 +76,43 @@ function loadState() {
 
 function saveState() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+    if (typeof window.cloudIsSignedIn === 'function' && window.cloudIsSignedIn()) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+    }
   } catch {}
+  if (typeof window.cloudSyncSave === 'function') {
+    window.cloudSyncSave(appState);
+  }
 }
+
+window.__getAppStateSnapshot = function () {
+  return appState;
+};
+
+window.__applyCloudState = function (data) {
+  if (!data || !Array.isArray(data.funds) || !data.funds.length) return;
+  appState = {
+    activeFundId: data.activeFundId || data.funds[0].id,
+    funds: data.funds.map((f) => ({
+      id: f.id,
+      name: f.name,
+      member: f.member || 'أنا',
+      budget: Number(f.budget) || 0,
+      payday: Number(f.payday) || 0,
+      salaryAmount: Number(f.salaryAmount) || 0,
+      autoAddSalary: !!f.autoAddSalary,
+      lastSalaryCycleKey: f.lastSalaryCycleKey || ''
+    })),
+    quickPins: Array.isArray(data.quickPins) ? data.quickPins : [],
+    transactions: Array.isArray(data.transactions) ? data.transactions : [],
+    archives: Array.isArray(data.archives) ? data.archives : [],
+    goals: Array.isArray(data.goals) ? data.goals : [],
+    bills: Array.isArray(data.bills) ? data.bills : [],
+    installments: Array.isArray(data.installments) ? data.installments : []
+  };
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch {}
+  if (typeof window.renderAll === 'function') window.renderAll();
+};
 
 function escapeHtml(s) {
   return String(s ?? '')

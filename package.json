@@ -1,0 +1,12 @@
+{
+  "name": "mahfaztak",
+  "version": "1.0.0",
+  "description": "محفظتك - تتبّع المصاريف والديون والأقساط باللهجة العراقية",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.0"
+  }
+}

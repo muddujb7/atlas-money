@@ -1,0 +1,59 @@
+{
+  "entities": {
+    "WalletState": {
+      "title": "WalletState",
+      "description": "User's personal محفظتك wallet state synced across devices",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the wallet owner"
+        },
+        "activeFundId": {
+          "type": "string",
+          "description": "Currently selected fund ID",
+          "maxLength": 80
+        },
+        "funds": {
+          "type": "array",
+          "description": "List of user funds"
+        },
+        "quickPins": {
+          "type": "array",
+          "description": "Pinned quick expense buttons"
+        },
+        "transactions": {
+          "type": "array",
+          "description": "User transactions (income, expense, lent, borrowed)"
+        },
+        "archives": {
+          "type": "array",
+          "description": "Archived salary cycles"
+        },
+        "goals": {
+          "type": "array",
+          "description": "Savings goals"
+        },
+        "bills": {
+          "type": "array",
+          "description": "Recurring monthly bills"
+        },
+        "installments": {
+          "type": "array",
+          "description": "Monthly installments and jamiyah trackers"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO timestamp of last update"
+        }
+      },
+      "required": ["ownerId", "activeFundId", "funds", "transactions"]
+    }
+  },
+  "firestore": {
+    "/wallets/{walletId}": {
+      "schema": "WalletState",
+      "description": "Per-user wallet document keyed by Firebase Auth UID"
+    }
+  }
+}

@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=32" />
+  <link rel="stylesheet" href="./styles.css?v=33" />
 </head>
 <body>
   <div class="container">
@@ -59,6 +59,12 @@
       <div class="payday-banner hidden" id="paydayBanner">
         <span id="paydayBannerText">💰 حان موعد استلام الراتب للدورة الجديدة!</span>
         <button class="primary-btn" style="padding:6px 14px; font-size:0.8rem;" onclick="claimCycleSalary()">+ تسجيل الراتب</button>
+      </div>
+
+      <!-- Due Recurring Bills Banner -->
+      <div class="payday-banner hidden" id="dueBillsBanner" style="border-color:rgba(251,191,36,0.4); background:rgba(251,191,36,0.08);">
+        <span id="dueBillsText">🔔 فاتورة مستحقة</span>
+        <button class="primary-btn" style="padding:6px 14px; font-size:0.8rem;" onclick="payNextDueBill()">✓ تسجيل الآن</button>
       </div>
 
       <!-- Monthly Budget Progress -->
@@ -198,7 +204,18 @@
 
     <!-- Statistics Tab -->
     <section id="tab-stats" class="hidden">
+      <div class="panel-box" id="monthCompareBox" style="margin-bottom:14px;">
+        <h3>📈 مقارنة مع الشهر/الدورة السابقة</h3>
+        <div id="monthCompareContent"></div>
+      </div>
       <div class="stats-grid" id="statsGrid"></div>
+      <div class="panel-box" id="goalsBox" style="margin-top:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <h3 style="margin-bottom:0;">🪙 القاصة وأهداف الادخار</h3>
+          <button class="primary-btn" style="padding:6px 12px; font-size:0.78rem;" onclick="openModal('goalModal')">+ هدف جديد</button>
+        </div>
+        <div id="goalsList"></div>
+      </div>
       <div class="panel-box" id="archivesBox" style="margin-top:14px;">
         <h3>📅 أرشيف الدورات والأشهر السابقة</h3>
         <div id="archivesList"></div>
@@ -395,6 +412,7 @@
         <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openEditStatModal('lent');">✏️ تعديل القرض</button>
         <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openEditStatModal('borrowed');">✏️ تعديل الدين</button>
         <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openPaydayModal();">🗓️ موعد استلام الراتب والتجديد التلقائي</button>
+        <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openBillsModal();">🔔 الفواتير والاشتراكات الثابتة</button>
         <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openBudgetModal();">📊 تحديد سقف الميزانية الشهرية</button>
         <button class="menu-item-btn" onclick="closeModal('settingsMenuModal'); openBalanceMatch();">⚖️ مطابقة الرصيد مع جيبك</button>
       </div>
@@ -418,6 +436,59 @@
         <button class="primary-btn" style="flex:1;" onclick="saveEditStat(false)">✓ حفظ وبدء</button>
         <button class="icon-btn" style="color:var(--danger); border-color:rgba(244,63,94,0.35);" onclick="saveEditStat(true)">تصفير (0)</button>
       </div>
+    </div>
+  </div>
+
+  <!-- New Savings Goal Modal -->
+  <div class="modal hidden" id="goalModal" onclick="if(event.target===this) closeModal('goalModal')">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>🪙 هدف ادخار جديد (القاصة)</h3>
+        <button class="icon-btn" onclick="closeModal('goalModal')">✕</button>
+      </div>
+      <label class="field-label">اسم الهدف</label>
+      <input id="goalNameInput" type="text" class="field-input" placeholder="مثال: موبايل جديد أو سفر" />
+      <label class="field-label">المبلغ المطلوب (د.ع)</label>
+      <input id="goalTargetInput" type="number" class="field-input" placeholder="500000" />
+      <button class="primary-btn" style="width:100%; margin-top:14px;" onclick="createGoal()">حفظ الهدف ✓</button>
+    </div>
+  </div>
+
+  <!-- Deposit to Goal Modal -->
+  <div class="modal hidden" id="goalAddModal" onclick="if(event.target===this) closeModal('goalAddModal')">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 id="goalAddTitle">🪙 إضافة مبلغ للقاصة</h3>
+        <button class="icon-btn" onclick="closeModal('goalAddModal')">✕</button>
+      </div>
+      <input id="goalAddId" type="hidden" />
+      <label class="field-label">المبلغ المضاف (د.ع)</label>
+      <input id="goalAddAmountInput" type="number" class="field-input" placeholder="25000" onkeydown="if(event.key==='Enter') confirmGoalDeposit()" />
+      <button class="primary-btn" style="width:100%; margin-top:14px;" onclick="confirmGoalDeposit()">✓ تحويل للقاصة</button>
+    </div>
+  </div>
+
+  <!-- Recurring Bills Modal -->
+  <div class="modal hidden" id="billsModal" onclick="if(event.target===this) closeModal('billsModal')">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>🔔 الفواتير والاشتراكات الثابتة</h3>
+        <button class="icon-btn" onclick="closeModal('billsModal')">✕</button>
+      </div>
+      <div id="billsModalList" style="margin-bottom:14px;"></div>
+      <label class="field-label">اسم الفاتورة / الاشتراك</label>
+      <input id="billNameInput" type="text" class="field-input" placeholder="مثال: انترنت أو مولدة" />
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px;">
+        <div>
+          <label class="field-label">المبلغ (د.ع)</label>
+          <input id="billAmountInput" type="number" class="field-input" placeholder="30000" />
+        </div>
+        <div>
+          <label class="field-label">اليوم بالشهر (1-30)</label>
+          <input id="billDayInput" type="number" min="1" max="30" class="field-input" placeholder="15" />
+        </div>
+      </div>
+      <button class="primary-btn" style="width:100%; margin-top:14px;" onclick="createBill()">+ إضافة تذكير فاتورة</button>
     </div>
   </div>
 
@@ -455,6 +526,6 @@
 
   <canvas id="statementCanvas" style="display:none;"></canvas>
   <div class="toast" id="toast">تم الحفظ ✓</div>
-  <script src="./app.js?v=32"></script>
+  <script src="./app.js?v=33"></script>
 </body>
 </html>

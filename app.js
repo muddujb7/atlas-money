@@ -28,7 +28,9 @@ function defaultState() {
     ],
     quickPins: [],
     transactions: [],
-    archives: []
+    archives: [],
+    goals: [],
+    bills: []
   };
 }
 
@@ -52,7 +54,9 @@ function loadState() {
           })),
           quickPins: Array.isArray(parsed.quickPins) ? parsed.quickPins : [],
           transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
-          archives: Array.isArray(parsed.archives) ? parsed.archives : []
+          archives: Array.isArray(parsed.archives) ? parsed.archives : [],
+          goals: Array.isArray(parsed.goals) ? parsed.goals : [],
+          bills: Array.isArray(parsed.bills) ? parsed.bills : []
         };
       }
     }
@@ -476,11 +480,65 @@ window.handleVoiceCommand = function (rawText, fromVoice = true) {
     }
   }
 
+  // Deposit to Savings Goal via voice (e.g. "حول للقاصة 50 الف")
+  const goalVoice = norm.match(/(?:حول|ضيف|خلي|ادخر)\s*(?:ل)?(?:القاصه|قاصه|الهدف)\s+(.+)/);
+  if (goalVoice) {
+    const amt = extractAmountFromText(goalVoice[1]);
+    if (amt > 0) {
+      const fund = getActiveFund();
+      const goals = (appState.goals || []).filter((g) => g.fundId === fund.id);
+      if (!goals.length) {
+        replyAction('أنشئ هدفاً في القاصة أولاً من تبويب الإحصائيات');
+        return;
+      }
+      const g = goals[0];
+      g.saved = (g.saved || 0) + amt;
+      appState.transactions.unshift({
+        id: 'tx_goal_' + Date.now(),
+        fundId: fund.id,
+        type: 'expense',
+        amount: amt,
+        paidAmount: 0,
+        desc: `تحويل للقاصة: ${g.name}`,
+        category: 'أخرى',
+        person: '',
+        tags: ['#قاصة'],
+        note: '',
+        addedBy: fund.member || 'أنا',
+        createdAt: new Date().toISOString()
+      });
+      saveState();
+      window.renderAll();
+      replyAction(`✓ تم تحويل ${formatIQD(amt)} إلى قاصة "${g.name}"`);
+      return;
+    }
+  }
+
   // 3. Smart Iraqi Voice Q&A (speaks back ONLY on questions)
   if (!/\d/.test(norm)) {
     const fund = getActiveFund();
     const sum = computeFundSummary(fund.id);
     const topInfo = getTopExpenseInfo(sum.list);
+
+    // Month-over-month comparison
+    if (/(?:قارن|مقارنه|الشهر\s*الفات|الشهر\s*السابق|الدوره\s*السابقه|الفرق\s*عن)/.test(norm)) {
+      const archives = (appState.archives || []).filter((a) => a.fundId === fund.id);
+      if (!archives.length) {
+        replyQuestion('بعد ماكو شهر سابق مؤرشف حتى أقارن ويا، من يبدأ الشهر الجديد تنحفظ المقارنة تلقائياً.');
+        return;
+      }
+      const prev = archives[0];
+      const diff = sum.expense - prev.expense;
+      const pct = prev.expense > 0 ? Math.round((Math.abs(diff) / prev.expense) * 100) : 0;
+      if (diff < 0) {
+        replyQuestion(`هذا الشهر صارف ${formatIQD(sum.expense)}، والشهر الفات صارف ${formatIQD(prev.expense)}، يعني وفّرت ${formatIQD(Math.abs(diff))} بنسبة ${pct}%، عاشت إيدك!`);
+      } else if (diff > 0) {
+        replyQuestion(`هذا الشهر صارف ${formatIQD(sum.expense)} بزيادة ${pct}% عن الشهر الفات (${formatIQD(prev.expense)}).`);
+      } else {
+        replyQuestion(`صرفك هذا الشهر متساوي وية الشهر الفات (${formatIQD(sum.expense)}).`);
+      }
+      return;
+    }
 
     // Financial health / advice / summary
     if (/(?:شلون\s*وضعي|وضعي\s*المالي|نصحني|نصيحه|رايك\s*بصرفي|شنو\s*وضعي|شلون\s*الميزانيه|ملخص|تحليل)/.test(norm)) {
@@ -1758,6 +1816,231 @@ window.claimCycleSalary = function () {
   showToast('تم أرشفة الدورة السابقة وتسجيل الراتب الجديد ✓');
 };
 
+// --- MONTH COMPARISON (#5) ---
+function renderMonthComparison() {
+  const box = document.getElementById('monthCompareContent');
+  if (!box) return;
+  const fund = getActiveFund();
+  const sum = computeFundSummary(fund.id);
+  const archives = (appState.archives || []).filter((a) => a.fundId === fund.id);
+  if (!archives.length) {
+    box.innerHTML = '<div style="font-size:0.84rem; color:var(--muted);">تظهر المقارنة تلقائياً عند أرشفة أول دورة/شهر سابق.</div>';
+    return;
+  }
+  const prev = archives[0];
+  const diff = sum.expense - prev.expense;
+  const pct = prev.expense > 0 ? Math.round((Math.abs(diff) / prev.expense) * 100) : 0;
+  const badgeColor = diff <= 0 ? 'var(--accent)' : 'var(--danger)';
+  const statusTxt = diff < 0
+    ? `وفّرت ${formatIQD(Math.abs(diff))} (${pct}% أقل من الشهر الفات)`
+    : (diff > 0 ? `زيادة ${formatIQD(diff)} (${pct}% أكثر من الشهر الفات)` : 'نفس مستوى الصرف تماماً');
+  box.innerHTML = `
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px;">
+      <div class="stat-box"><span>هذا الشهر</span><strong style="color:var(--text);">${formatIQD(sum.expense)}</strong></div>
+      <div class="stat-box"><span>الشهر الفات</span><strong style="color:var(--muted);">${formatIQD(prev.expense)}</strong></div>
+    </div>
+    <div style="font-size:0.84rem; font-weight:800; color:${badgeColor};">${statusTxt}</div>
+  `;
+}
+
+// --- SAVINGS GOALS / القاصة (#2) ---
+function renderGoals() {
+  const box = document.getElementById('goalsList');
+  if (!box) return;
+  const fund = getActiveFund();
+  const goals = (appState.goals || []).filter((g) => g.fundId === fund.id);
+  if (!goals.length) {
+    box.innerHTML = '<div style="font-size:0.84rem; color:var(--muted);">لا توجد أهداف ادخار بعد — أضف هدفاً وابدأ التوفير.</div>';
+    return;
+  }
+  box.innerHTML = goals.map((g) => {
+    const pct = g.target > 0 ? Math.min(100, Math.round(((g.saved || 0) / g.target) * 100)) : 0;
+    return `
+      <div class="archive-card" style="cursor:default;">
+        <div class="archive-head">
+          <strong>🪙 ${escapeHtml(g.name)} (${pct}%)</strong>
+          <div style="display:flex; gap:6px;">
+            <button class="primary-btn" style="padding:4px 10px; font-size:0.74rem;" onclick="openGoalDeposit('${escapeHtml(g.id)}')">+ إضافة</button>
+            <button class="icon-btn" style="padding:4px 9px; font-size:0.74rem; color:var(--danger);" onclick="deleteGoal('${escapeHtml(g.id)}')">✕</button>
+          </div>
+        </div>
+        <div style="font-size:0.8rem; color:var(--muted); margin:6px 0;">${formatIQD(g.saved || 0)} من ${formatIQD(g.target)}</div>
+        <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+      </div>
+    `;
+  }).join('');
+}
+
+window.createGoal = function () {
+  const name = document.getElementById('goalNameInput').value.trim();
+  const target = Math.max(0, parseFloat(document.getElementById('goalTargetInput').value) || 0);
+  if (!name || target <= 0) { showToast('أدخل اسم الهدف والمبلغ المطلوب'); return; }
+  if (!appState.goals) appState.goals = [];
+  appState.goals.unshift({
+    id: 'goal_' + Date.now(),
+    fundId: getActiveFund().id,
+    name,
+    target,
+    saved: 0,
+    createdAt: new Date().toISOString()
+  });
+  saveState();
+  document.getElementById('goalNameInput').value = '';
+  document.getElementById('goalTargetInput').value = '';
+  window.closeModal('goalModal');
+  window.renderAll();
+  showToast('✓ تمت إضافة الهدف للقاصة');
+};
+
+window.openGoalDeposit = function (id) {
+  const g = (appState.goals || []).find((x) => x.id === id);
+  if (!g) return;
+  document.getElementById('goalAddId').value = id;
+  document.getElementById('goalAddTitle').textContent = `🪙 إضافة إلى "${g.name}"`;
+  document.getElementById('goalAddAmountInput').value = '';
+  window.openModal('goalAddModal');
+};
+
+window.confirmGoalDeposit = function () {
+  const id = document.getElementById('goalAddId').value;
+  const amt = Math.max(0, parseFloat(document.getElementById('goalAddAmountInput').value) || 0);
+  const g = (appState.goals || []).find((x) => x.id === id);
+  if (!g || amt <= 0) { showToast('أدخل مبلغاً صحيحاً'); return; }
+  const fund = getActiveFund();
+  g.saved = (g.saved || 0) + amt;
+  appState.transactions.unshift({
+    id: 'tx_goal_' + Date.now(),
+    fundId: fund.id,
+    type: 'expense',
+    amount: amt,
+    paidAmount: 0,
+    desc: `تحويل للقاصة: ${g.name}`,
+    category: 'أخرى',
+    person: '',
+    tags: ['#قاصة'],
+    note: '',
+    addedBy: fund.member || 'أنا',
+    createdAt: new Date().toISOString()
+  });
+  saveState();
+  window.closeModal('goalAddModal');
+  window.renderAll();
+  showToast(`✓ تم تحويل ${formatIQD(amt)} إلى القاصة`);
+};
+
+window.deleteGoal = function (id) {
+  appState.goals = (appState.goals || []).filter((g) => g.id !== id);
+  saveState();
+  window.renderAll();
+  showToast('تم حذف الهدف');
+};
+
+// --- RECURRING BILLS REMINDERS (#4) ---
+function getCurrentMonthKey() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+window.openBillsModal = function () {
+  renderBillsModalList();
+  window.openModal('billsModal');
+};
+
+function renderBillsModalList() {
+  const box = document.getElementById('billsModalList');
+  if (!box) return;
+  const fund = getActiveFund();
+  const bills = (appState.bills || []).filter((b) => b.fundId === fund.id);
+  if (!bills.length) {
+    box.innerHTML = '<div style="font-size:0.82rem; color:var(--muted);">لا توجد فواتير ثابتة مضافة لهذا الصندوق.</div>';
+    return;
+  }
+  box.innerHTML = bills.map((b) => `
+    <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 10px; border:1px solid var(--border); border-radius:10px; margin-bottom:6px; font-size:0.84rem;">
+      <div><strong>${escapeHtml(b.name)}</strong> · ${formatIQD(b.amount)} <small style="color:var(--muted);">(يوم ${b.day})</small></div>
+      <button class="icon-btn" style="padding:3px 8px; font-size:0.74rem; color:var(--danger);" onclick="deleteBill('${escapeHtml(b.id)}')">✕</button>
+    </div>
+  `).join('');
+}
+
+window.createBill = function () {
+  const name = document.getElementById('billNameInput').value.trim();
+  const amount = Math.max(0, parseFloat(document.getElementById('billAmountInput').value) || 0);
+  const day = Math.min(30, Math.max(1, parseInt(document.getElementById('billDayInput').value, 10) || 1));
+  if (!name || amount <= 0) { showToast('أدخل اسم الفاتورة والمبلغ'); return; }
+  if (!appState.bills) appState.bills = [];
+  appState.bills.push({
+    id: 'bill_' + Date.now(),
+    fundId: getActiveFund().id,
+    name,
+    amount,
+    day,
+    lastPaidMonthKey: ''
+  });
+  saveState();
+  document.getElementById('billNameInput').value = '';
+  document.getElementById('billAmountInput').value = '';
+  document.getElementById('billDayInput').value = '';
+  renderBillsModalList();
+  window.renderAll();
+  showToast('✓ تمت إضافة تذكير الفاتورة');
+};
+
+window.deleteBill = function (id) {
+  appState.bills = (appState.bills || []).filter((b) => b.id !== id);
+  saveState();
+  renderBillsModalList();
+  window.renderAll();
+};
+
+function getDueBillsForActiveFund() {
+  const fund = getActiveFund();
+  const todayDay = new Date().getDate();
+  const mKey = getCurrentMonthKey();
+  return (appState.bills || []).filter(
+    (b) => b.fundId === fund.id && todayDay >= b.day && b.lastPaidMonthKey !== mKey
+  );
+}
+
+function checkDueBills() {
+  const banner = document.getElementById('dueBillsBanner');
+  const txt = document.getElementById('dueBillsText');
+  if (!banner || !txt) return;
+  const due = getDueBillsForActiveFund();
+  if (!due.length) {
+    banner.classList.add('hidden');
+    return;
+  }
+  const b = due[0];
+  txt.textContent = `🔔 فاتورة مستحقة: ${b.name} (${formatIQD(b.amount)})`;
+  banner.classList.remove('hidden');
+}
+
+window.payNextDueBill = function () {
+  const due = getDueBillsForActiveFund();
+  if (!due.length) return;
+  const b = due[0];
+  const fund = getActiveFund();
+  appState.transactions.unshift({
+    id: 'tx_bill_' + Date.now(),
+    fundId: fund.id,
+    type: 'expense',
+    amount: b.amount,
+    paidAmount: 0,
+    desc: b.name,
+    category: 'فواتير واشتراكات',
+    person: '',
+    tags: ['#اشتراك'],
+    note: 'فاتورة شهرية ثابتة',
+    addedBy: fund.member || 'أنا',
+    createdAt: new Date().toISOString()
+  });
+  b.lastPaidMonthKey = getCurrentMonthKey();
+  saveState();
+  window.renderAll();
+  showToast(`✓ تم تسجيل فاتورة "${b.name}" (${formatIQD(b.amount)})`);
+};
+
 window.dismissStorageNotice = function () {
   try { localStorage.setItem('atlas_notice_seen_v1', '1'); } catch {}
   window.closeModal('storageNoticeModal');
@@ -1812,7 +2095,10 @@ window.renderAll = function () {
   document.getElementById('lentTotal').textContent = formatIQD(sum.lent);
   document.getElementById('borrowedTotal').textContent = formatIQD(sum.borrowed);
   renderBudgetBar(fund, sum.list);
+  renderMonthComparison();
+  renderGoals();
   renderArchives();
+  checkDueBills();
 
   const todayStr = new Date().toDateString();
   const todaySpent = sum.list

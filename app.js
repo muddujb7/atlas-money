@@ -1374,7 +1374,122 @@ function setReceiptDraftPreview(dataUrl) {
 window.clearReceiptDraft = function () {
   const inp = document.getElementById('revReceiptInput');
   if (inp) inp.value = '';
+  const st = document.getElementById('revReceiptOcrStatus');
+  if (st) { st.textContent = ''; st.classList.add('hidden'); }
   setReceiptDraftPreview('');
+};
+
+window.parseOcrReceiptText = function (rawText) {
+  if (!rawText || typeof rawText !== 'string') return null;
+  const toEnDigits = (s) => s.replace(/[٠-٩]/g, (d) => '0123456789'['٠١٢٣٤٥٦٧٨٩'.indexOf(d)]).replace(/٬/g, ',');
+  const normalizedForBank = toEnDigits(rawText);
+  if (/(?:سوبر\s*كي|super\s*qi|زين\s*كاش|zain\s*cash|كي\s*كارد|qicard|الرافدين|rafidain|تم\s*خصم|تم\s*ايداع|تم\s*إيداع|debited|credited)/i.test(normalizedForBank)) {
+    const bankParsed = parseBankNotification(normalizedForBank);
+    if (bankParsed) return bankParsed;
+  }
+
+  const cleaned = normalizedForBank.replace(/\r/g, '');
+  const lines = cleaned.split('\n').map((l) => l.trim()).filter(Boolean);
+  if (!lines.length) return null;
+
+  const totalKeyRe = /(?:المجموع|الاجمالي|الإجمالي|اجمالي|المبلغ|الصافي|المدفوع|الحساب|total|grand\s*total|amount|net|iqd|د\.?ع|دينار)/i;
+  const extractNums = (line) => {
+    const out = [];
+    const matches = line.match(/\d{1,3}(?:[,\.]\d{3})+|\d{3,8}/g) || [];
+    for (const m of matches) {
+      if (/^07\d{8,9}$/.test(m)) continue; // skip Iraqi phone numbers
+      if (/^20\d{2}$/.test(m)) continue; // skip year like 2026/2027
+      const val = parseInt(m.replace(/[,\.]/g, ''), 10);
+      if (val >= 250 && val <= 100000000) out.push(val);
+    }
+    return out;
+  };
+
+  let bestAmount = 0;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    if (totalKeyRe.test(lines[i])) {
+      const nums = extractNums(lines[i]);
+      if (nums.length) {
+        bestAmount = Math.max(...nums);
+        break;
+      }
+    }
+  }
+  if (!bestAmount) {
+    const allNums = lines.flatMap(extractNums);
+    if (allNums.length) bestAmount = Math.max(...allNums);
+  }
+  if (!bestAmount) return null;
+
+  // Pick merchant/title from top non-numeric, non-date lines
+  let desc = '';
+  for (const l of lines.slice(0, 5)) {
+    const stripped = l.replace(/[\d\s\-:\/,\.]+/g, '');
+    if (stripped.length >= 3 && !totalKeyRe.test(l)) {
+      desc = l.slice(0, 50);
+      break;
+    }
+  }
+  if (!desc) desc = 'فاتورة مصورة';
+  const category = suggestCategory(desc + ' ' + cleaned, 'expense');
+  return {
+    type: 'expense',
+    amount: bestAmount,
+    desc,
+    category,
+    person: '',
+    tags: ['#وصل'],
+    note: 'مستخرج تلقائياً من صورة الوصل (OCR)'
+  };
+};
+
+let tesseractLoaderPromise = null;
+function loadTesseractLib() {
+  if (window.Tesseract) return Promise.resolve(window.Tesseract);
+  if (tesseractLoaderPromise) return tesseractLoaderPromise;
+  tesseractLoaderPromise = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+    s.async = true;
+    s.onload = () => (window.Tesseract ? resolve(window.Tesseract) : reject(new Error('Tesseract missing')));
+    s.onerror = () => reject(new Error('فشل تحميل محرك قراءة الصور'));
+    document.head.appendChild(s);
+  });
+  return tesseractLoaderPromise;
+}
+
+window.runReceiptOcr = async function () {
+  if (!draftReceiptImg) { showToast('أرفق صورة الوصل أولاً'); return; }
+  const btn = document.getElementById('revReceiptOcrBtn');
+  const st = document.getElementById('revReceiptOcrStatus');
+  if (btn) btn.disabled = true;
+  if (st) { st.textContent = 'جاري قراءة النص من الفاتورة...'; st.classList.remove('hidden'); }
+  try {
+    const Tesseract = await loadTesseractLib();
+    const res = await Tesseract.recognize(draftReceiptImg, 'ara+eng');
+    const text = res?.data?.text || '';
+    const parsed = window.parseOcrReceiptText(text);
+    if (!parsed) {
+      if (st) st.textContent = 'لم يتم التعرف على مبلغ واضح، أدخله يدوياً.';
+      showToast('لم يُعثر على مبلغ واضح بالصورة');
+      return;
+    }
+    const amtEl = document.getElementById('revAmount');
+    const descEl = document.getElementById('revDesc');
+    const typeEl = document.getElementById('revType');
+    const catEl = document.getElementById('revCat');
+    if (amtEl) amtEl.value = parsed.amount;
+    if (descEl && (!descEl.value.trim() || descEl.value === 'معاملة')) descEl.value = parsed.desc;
+    if (typeEl) { typeEl.value = parsed.type; window.toggleReviewPerson(); }
+    if (catEl && parsed.category) catEl.value = parsed.category;
+    if (st) st.textContent = `تم الاستخراج: ${formatIQD(parsed.amount)} · ${parsed.desc}`;
+    showToast(`تمت قراءة الوصل: ${formatIQD(parsed.amount)}`);
+  } catch (err) {
+    if (st) st.textContent = 'تعذرت قراءة الصورة (تحقق من الإنترنت).';
+    showToast('تعذرت قراءة الصورة حالياً');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 };
 
 window.handleReceiptSelect = function (e) {
@@ -1393,7 +1508,7 @@ window.handleReceiptSelect = function (e) {
       ctx.drawImage(img, 0, 0, c.width, c.height);
       const compressed = c.toDataURL('image/jpeg', 0.55);
       setReceiptDraftPreview(compressed);
-      showToast('تم إرفاق وضغط صورة الوصل');
+      showToast('تم إرفاق صورة الوصل — اضغط "قراءة المبلغ (OCR)" لاستخراج التفاصيل');
     };
     img.src = reader.result;
   };
@@ -1952,10 +2067,23 @@ function renderFundSelector() {
   sel.innerHTML = appState.funds.map((f) => `<option value="${escapeHtml(f.id)}" ${f.id === appState.activeFundId ? 'selected' : ''}>${escapeHtml(f.name)}</option>`).join('');
 }
 
+window.clearTxFilters = function () {
+  const s = document.getElementById('txSearch');
+  const tf = document.getElementById('txTypeFilter');
+  const df = document.getElementById('txDateFilter');
+  const cf = document.getElementById('txCatFilter');
+  if (s) s.value = '';
+  if (tf) tf.value = 'all';
+  if (df) df.value = 'all';
+  if (cf) cf.value = 'all';
+  window.renderTransactions();
+};
+
 window.renderTransactions = function () {
   const fund = getActiveFund();
   const sum = computeFundSummary(fund.id);
   const query = (document.getElementById('txSearch')?.value || '').trim().toLowerCase();
+  const typeFilter = document.getElementById('txTypeFilter')?.value || 'all';
   const dateFilter = document.getElementById('txDateFilter')?.value || 'all';
   const catFilter = document.getElementById('txCatFilter')?.value || 'all';
 
@@ -1963,6 +2091,8 @@ window.renderTransactions = function () {
   const todayStr = now.toDateString();
   const nowMs = now.getTime();
   const filtered = sum.list.filter((t) => {
+    if (typeFilter === 'receipt' && !t.receiptImg) return false;
+    if (typeFilter !== 'all' && typeFilter !== 'receipt' && t.type !== typeFilter) return false;
     if (catFilter !== 'all' && t.category !== catFilter) return false;
     if (dateFilter !== 'all') {
       const txDate = new Date(t.createdAt);
@@ -1987,15 +2117,16 @@ window.renderTransactions = function () {
   });
 
   const summaryBar = document.getElementById('txSearchSummary');
-  const isFiltered = Boolean(query || dateFilter !== 'all' || catFilter !== 'all');
+  const isFiltered = Boolean(query || typeFilter !== 'all' || dateFilter !== 'all' || catFilter !== 'all');
   if (summaryBar) {
-    if (isFiltered && filtered.length) {
+    if (isFiltered) {
       const fExp = filtered.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
       const fInc = filtered.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
       const parts = [];
       if (fExp > 0) parts.push(`مصاريف: ${formatIQD(fExp)}`);
       if (fInc > 0) parts.push(`دخل: ${formatIQD(fInc)}`);
-      summaryBar.innerHTML = `<span>نتائج البحث (${filtered.length} معاملات)</span><small>${parts.join(' · ') || formatIQD(filtered.reduce((s, t) => s + t.amount, 0))}</small>`;
+      const infoTxt = filtered.length ? (parts.join(' · ') || formatIQD(filtered.reduce((s, t) => s + t.amount, 0))) : 'لا توجد نتائج مطابقة';
+      summaryBar.innerHTML = `<span>نتائج البحث (${filtered.length} معاملات)</span><div style="display:flex; align-items:center; gap:8px;"><small>${infoTxt}</small><button type="button" class="icon-btn" style="padding:2px 8px; font-size:0.72rem;" onclick="clearTxFilters()">مسح</button></div>`;
       summaryBar.classList.remove('hidden');
     } else {
       summaryBar.classList.add('hidden');
@@ -2004,7 +2135,9 @@ window.renderTransactions = function () {
 
   const box = document.getElementById('txList');
   if (!filtered.length) {
-    box.innerHTML = '<div class="empty-state">لا توجد معاملات بعد — اضغط على المايك وتكلّم (مثلاً: شاورما بأربعة آلاف) أو أضف يدوياً.</div>';
+    box.innerHTML = isFiltered
+      ? '<div class="empty-state">لا توجد معاملات مطابقة للبحث أو الفلتر المحدد.</div>'
+      : '<div class="empty-state">لا توجد معاملات بعد — اضغط على المايك وتكلّم (مثلاً: شاورما بأربعة آلاف) أو أضف يدوياً.</div>';
     return;
   }
 
@@ -2423,30 +2556,78 @@ window.claimCycleSalary = function (carryOver = true) {
   );
 };
 
-// --- MONTH COMPARISON (#5) ---
+// --- MONTH COMPARISON (#4) ---
 function renderMonthComparison() {
   const box = document.getElementById('monthCompareContent');
   if (!box) return;
   const fund = getActiveFund();
   const sum = computeFundSummary(fund.id);
   const archives = (appState.archives || []).filter((a) => a.fundId === fund.id);
-  if (!archives.length) {
-    box.innerHTML = '<div style="font-size:0.84rem; color:var(--muted);">تظهر المقارنة تلقائياً عند أرشفة أول دورة/شهر سابق.</div>';
+
+  // Also compute previous calendar month from raw transactions if no archive
+  const now = new Date();
+  const prevMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const pYear = prevMonthDate.getFullYear();
+  const pMonth = prevMonthDate.getMonth();
+  const prevTx = appState.transactions.filter((t) => {
+    if (t.fundId !== fund.id) return false;
+    const d = new Date(t.createdAt);
+    return d.getFullYear() === pYear && d.getMonth() === pMonth;
+  });
+  const prevFromTxExp = prevTx.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+
+  const prevExpense = archives.length ? archives[0].expense : prevFromTxExp;
+  const hasPrev = archives.length > 0 || prevTx.length > 0;
+
+  // Busiest spending day of week in current cycle
+  const dayNames = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+  const dayTotals = [0, 0, 0, 0, 0, 0, 0];
+  for (const t of sum.list) {
+    if (t.type === 'expense') dayTotals[new Date(t.createdAt).getDay()] += t.amount;
+  }
+  const maxDayIdx = dayTotals.indexOf(Math.max(...dayTotals));
+  const busiestDayHtml = dayTotals[maxDayIdx] > 0
+    ? `<div style="font-size:0.8rem; color:var(--muted); margin-top:6px;">أكثر يوم تصرف بي حالياً: <strong style="color:var(--text);">${dayNames[maxDayIdx]}</strong> (${formatIQD(dayTotals[maxDayIdx])})</div>`
+    : '';
+
+  if (!hasPrev) {
+    box.innerHTML = `<div style="font-size:0.84rem; color:var(--muted);">تظهر المقارنة تلقائياً عند توفر معاملات من الشهر الفات أو أرشفة أول دورة.</div>${busiestDayHtml}`;
     return;
   }
-  const prev = archives[0];
-  const diff = sum.expense - prev.expense;
-  const pct = prev.expense > 0 ? Math.round((Math.abs(diff) / prev.expense) * 100) : 0;
+
+  const diff = sum.expense - prevExpense;
+  const pct = prevExpense > 0 ? Math.round((Math.abs(diff) / prevExpense) * 100) : 0;
   const badgeColor = diff <= 0 ? 'var(--accent)' : 'var(--danger)';
   const statusTxt = diff < 0
     ? `وفّرت ${formatIQD(Math.abs(diff))} (${pct}% أقل من الشهر الفات)`
     : (diff > 0 ? `زيادة ${formatIQD(diff)} (${pct}% أكثر من الشهر الفات)` : 'نفس مستوى الصرف تماماً');
+
+  // Category delta when previous month transactions exist
+  let catInsightHtml = '';
+  if (prevTx.length) {
+    const curCats = {};
+    const prevCats = {};
+    for (const t of sum.list) if (t.type === 'expense') curCats[t.category] = (curCats[t.category] || 0) + t.amount;
+    for (const t of prevTx) if (t.type === 'expense') prevCats[t.category] = (prevCats[t.category] || 0) + t.amount;
+    let topCat = '';
+    let topDelta = 0;
+    for (const c of new Set([...Object.keys(curCats), ...Object.keys(prevCats)])) {
+      const d = (curCats[c] || 0) - (prevCats[c] || 0);
+      if (Math.abs(d) > Math.abs(topDelta)) { topDelta = d; topCat = c; }
+    }
+    if (topCat && topDelta !== 0) {
+      catInsightHtml = `<div style="font-size:0.8rem; color:var(--muted); margin-top:4px;">أبرز تغيّر بالفئات: <strong>${escapeHtml(topCat)}</strong> (${topDelta > 0 ? 'زيادة ' : 'توفير '}${formatIQD(Math.abs(topDelta))})</div>`;
+    }
+  }
+
   box.innerHTML = `
     <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px;">
       <div class="stat-box"><span>هذا الشهر</span><strong style="color:var(--text);">${formatIQD(sum.expense)}</strong></div>
-      <div class="stat-box"><span>الشهر الفات</span><strong style="color:var(--muted);">${formatIQD(prev.expense)}</strong></div>
+      <div class="stat-box"><span>الشهر الفات</span><strong style="color:var(--muted);">${formatIQD(prevExpense)}</strong></div>
     </div>
     <div style="font-size:0.84rem; font-weight:800; color:${badgeColor};">${statusTxt}</div>
+    ${catInsightHtml}
+    ${busiestDayHtml}
   `;
 }
 
@@ -2729,8 +2910,16 @@ function checkDueBills() {
 
 window.payNextDueBill = function () {
   const due = getDueBillsForActiveFund();
-  if (!due.length) return;
-  const b = due[0];
+  let b = due[0];
+  if (!b) {
+    const fund = getActiveFund();
+    const todayDay = new Date().getDate();
+    const mKey = getCurrentMonthKey();
+    b = (appState.bills || []).find(
+      (x) => x.fundId === fund.id && x.lastPaidMonthKey !== mKey && x.day > todayDay && (x.day - todayDay) <= 3
+    );
+  }
+  if (!b) return;
   const fund = getActiveFund();
   appState.transactions.unshift({
     id: 'tx_bill_' + Date.now(),
@@ -2978,17 +3167,77 @@ window.importJsonBackup = function (e) {
 
 window.exportCsv = function () {
   const fund = getActiveFund();
+  const typeMap = { expense: 'مصروف', income: 'دخل', lent: 'قرض لك', borrowed: 'دين عليك' };
   const rows = [['التاريخ', 'النوع', 'المبلغ (د.ع)', 'الوصف', 'الفئة', 'الشخص', 'الملاحظة']];
   for (const t of appState.transactions.filter((x) => x.fundId === fund.id)) {
-    rows.push([t.createdAt, t.type, t.amount, t.desc, t.category, t.person || '', t.note || '']);
+    const dt = new Date(t.createdAt).toLocaleString('ar-IQ');
+    rows.push([dt, typeMap[t.type] || t.type, t.amount, t.desc, t.category, t.person || '', t.note || '']);
   }
   const csv = '\uFEFF' + rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
   const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `atlas-${fund.name}.csv`;
+  a.download = `mahfaztak-${fund.name}.csv`;
   a.click();
-  showToast('تم تصدير CSV');
+  showToast('تم تصدير ملف Excel (CSV)');
+};
+
+window.exportPdfStatement = function () {
+  const fund = getActiveFund();
+  const sum = computeFundSummary(fund.id);
+  const typeMap = { expense: 'مصروف', income: 'دخل', lent: 'قرض لك', borrowed: 'دين عليك' };
+  const rowsHtml = sum.list.map((t) => {
+    const dt = new Date(t.createdAt).toLocaleDateString('ar-IQ');
+    const sign = t.type === 'income' ? '+' : '-';
+    return `<tr>
+      <td>${escapeHtml(dt)}</td>
+      <td>${escapeHtml(typeMap[t.type] || t.type)}</td>
+      <td>${escapeHtml(t.desc)}</td>
+      <td>${escapeHtml(t.category)}</td>
+      <td style="font-weight:700; color:${t.type === 'income' ? '#059669' : '#111827'};">${sign}${Number(t.amount).toLocaleString('en-US')} د.ع</td>
+    </tr>`;
+  }).join('');
+
+  const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>كشف حساب - ${escapeHtml(fund.name)}</title>
+  <style>
+    body { font-family: 'Cairo', Tahoma, Arial, sans-serif; padding: 28px; color: #111827; background: #fff; }
+    .hdr { display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid #10b981; padding-bottom:12px; margin-bottom:18px; }
+    h1 { margin:0; font-size:22px; }
+    .meta { color:#6b7280; font-size:13px; }
+    .cards { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:18px; }
+    .card { border:1px solid #e5e7eb; border-radius:10px; padding:10px 12px; }
+    .card span { display:block; font-size:12px; color:#6b7280; }
+    .card strong { font-size:16px; }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th, td { border:1px solid #e5e7eb; padding:8px 10px; text-align:right; }
+    th { background:#f3f4f6; font-weight:700; }
+    .foot { margin-top:20px; text-align:center; font-size:12px; color:#6b7280; }
+    @media print { body { padding: 12px; } }
+  </style></head><body>
+  <div class="hdr">
+    <div><h1>محفظتك — كشف حساب (${escapeHtml(fund.name)})</h1><div class="meta">تاريخ الإصدار: ${new Date().toLocaleDateString('ar-IQ')}</div></div>
+    <div class="meta">عدد المعاملات: ${sum.list.length}</div>
+  </div>
+  <div class="cards">
+    <div class="card"><span>الرصيد المتاح</span><strong>${formatIQD(sum.balance)}</strong></div>
+    <div class="card"><span>إجمالي الدخل</span><strong style="color:#059669;">${formatIQD(sum.income)}</strong></div>
+    <div class="card"><span>إجمالي المصاريف</span><strong style="color:#dc2626;">${formatIQD(sum.expense)}</strong></div>
+    <div class="card"><span>صافي الديون</span><strong>${formatIQD(sum.lent - sum.borrowed)}</strong></div>
+  </div>
+  <table><thead><tr><th>التاريخ</th><th>النوع</th><th>الوصف</th><th>الفئة</th><th>المبلغ</th></tr></thead>
+  <tbody>${rowsHtml || '<tr><td colspan="5" style="text-align:center;">لا توجد معاملات</td></tr>'}</tbody></table>
+  <div class="foot">تم إنشاء الكشف بواسطة تطبيق محفظتك — فكرة وتطوير: مصطفى محمد</div>
+  <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 250); };<\/script>
+  </body></html>`;
+
+  const w = window.open('', '_blank');
+  if (!w) {
+    showToast('اسمح بفتح النوافذ المنبثقة لحفظ كشف PDF');
+    return;
+  }
+  w.document.open();
+  w.document.write(html);
+  w.document.close();
 };
 
 // Check shared ?fund= link

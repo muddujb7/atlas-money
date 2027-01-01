@@ -520,7 +520,7 @@ body.light .primary-btn {
 
 .filters-row {
   display: grid;
-  grid-template-columns: 1fr 165px 165px;
+  grid-template-columns: 1fr 130px 135px 145px;
   gap: 8px;
   margin-bottom: 12px;
 }
@@ -537,7 +537,7 @@ body.light .smart-entry-card #smartTextInput {
 
 @media (max-width: 680px) {
   .filters-row {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(3, 1fr);
     gap: 8px;
   }
   .filters-row #txSearch {

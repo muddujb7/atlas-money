@@ -673,6 +673,12 @@ function setVoiceUiState(active) {
 
 // --- VOICE RECOGNITION (ar-IQ, TAP-TO-START / TAP-TO-STOP) ---
 window.toggleVoiceInput = function () {
+  // Immediately silence any active voice assistant speech when mic is tapped
+  try {
+    if (typeof window !== 'undefined' && window.speechSynthesis) {
+      window.speechSynthesis.cancel();
+    }
+  } catch {}
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) {
     showToast('متصفحك لا يدعم الميكروفون — اكتب النص مباشرة بالمربع');

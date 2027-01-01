@@ -316,6 +316,12 @@ function fuzzyCorrectWord(word) {
 
 function fuzzyCorrectText(raw) {
   let s = normalizeArabic(raw)
+    .replace(/[٠-٩]/g, (d) => '0123456789'['٠١٢٣٤٥٦٧٨٩'.indexOf(d)])
+    .replace(/(^|\s)(?:الساعه|ساعه|بتوقيت)\s+\d{1,2}:\d{2}(?=\s|$)/g, (m) => m.replace(':', '؛'))
+    .replace(/(\d{1,2}):30(?=$|[\s.,،!؟])/g, '$1 ونص')
+    .replace(/(\d{1,2}):15(?=$|[\s.,،!؟])/g, '$1 وربع')
+    .replace(/(\d{1,2}):45(?=$|[\s.,،!؟])/g, '$1 وتلث ارباع')
+    .replace(/(\d{1,2}):00(?=$|[\s.,،!؟])/g, '$1')
     .replace(/(\d)[,.](?=\d{3}(?:\D|$))/g, '$1')
     .toLowerCase();
   // Apply learned personal voice dictionary (#4)

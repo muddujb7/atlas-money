@@ -736,11 +736,15 @@ window.toggleVoiceInput = function () {
   if (inputEl) inputEl.value = '';
   setVoiceUiState(true);
 
+  const ua = (navigator && navigator.userAgent) || '';
+  const isSafariOrIOS = /iP(hone|ad|od)/.test(ua) || (/Safari/.test(ua) && !/Chrome|CriOS|Edg|FxiOS/.test(ua));
+  let voiceLang = 'ar-IQ';
+
   const startSession = () => {
     if (!wantListening) return;
     recognition = new SR();
-    recognition.lang = 'ar-IQ';
-    recognition.continuous = true;
+    recognition.lang = voiceLang;
+    recognition.continuous = !isSafariOrIOS;
     recognition.interimResults = true;
     recognition.maxAlternatives = 1;
 
@@ -760,19 +764,40 @@ window.toggleVoiceInput = function () {
     };
 
     recognition.onerror = (e) => {
+      if (e?.error === 'language-not-supported' && voiceLang === 'ar-IQ') {
+        voiceLang = 'ar-SA';
+        try { startSession(); } catch {}
+        return;
+      }
       if (e?.error === 'not-allowed' || e?.error === 'service-not-allowed') {
         wantListening = false;
         isListening = false;
         setVoiceUiState(false);
-        showToast('يرجى السماح بإذن الميكروفون من المتصفح');
+        showToast(isSafariOrIOS
+          ? 'اسمح بالميكروفون من إعدادات Safari أو استخدم مايك كيبورد الآيفون'
+          : 'يرجى السماح بإذن الميكروفون من المتصفح');
       } else if (e?.error !== 'no-speech' && e?.error !== 'aborted') {
+        wantListening = false;
+        isListening = false;
+        setVoiceUiState(false);
         showToast('تعذر التقاط الصوت — تأكد من إذن الميكروفون');
       }
     };
 
     recognition.onend = () => {
+      if (isSafariOrIOS) {
+        // Safari/iOS does not reliably support continuous looping; auto-process once finished
+        if (wantListening) {
+          wantListening = false;
+          isListening = false;
+          setVoiceUiState(false);
+          const captured = ((inputEl && inputEl.value) || finalVoiceTranscript || '').trim();
+          if (captured) window.handleVoiceCommand(captured, true);
+        }
+        return;
+      }
       if (wantListening) {
-        // Keep recording seamlessly until user taps the mic button again
+        // Keep recording seamlessly on Chrome/Android until user taps the mic button again
         try { startSession(); } catch {
           wantListening = false;
           isListening = false;

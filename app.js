@@ -223,7 +223,8 @@ const FUZZY_LEXICON = [
   'صرف', 'صرفت', 'اشتريت', 'دفعت', 'اخذت', 'دخل', 'الدخل', 'الوارد', 'وارد',
   'راتب', 'الراتب', 'استلمت', 'قبضت', 'اجاني', 'مكافاه', 'ارباح', 'حواله',
   'اقترضت', 'تداينت', 'استلفت', 'قرضت', 'داينت', 'سلفت',
-  'الف', 'الاف', 'الفين', 'مليون', 'دينار', 'خمسميه', 'اربعميه', 'ثلاثميه', 'ميتين', 'ستميه', 'سبعميه', 'ثمنميه', 'تسعميه',
+  'الف', 'الاف', 'الفين', 'بالف', 'بالفين', 'مليون', 'دينار', 'خمسميه', 'اربعميه', 'ثلاثميه', 'ميتين', 'ستميه', 'سبعميه', 'ثمنميه', 'تسعميه',
+  'ربع', 'وربع', 'بربع', 'نص', 'ونص', 'بنص', 'ارباع', 'اربع', 'تلث', 'تلاثه', 'وثلاث', 'الا', 'اله', 'لفه',
   'افتح', 'امسح', 'احذف', 'تراجع', 'صفر', 'تصفير', 'ضيف', 'سجل', 'رصيدي', 'الرصيد', 'باقيلي', 'فلوسي',
   'مصاريفي', 'مصاريف', 'المصاريف', 'دخلي', 'وضعي', 'مسموحلي',
   'الاحصائيات', 'احصائيات', 'الديون', 'ديون', 'المعاملات', 'معاملات', 'الصناديق', 'صناديق',
@@ -309,47 +310,77 @@ const WORD_NUMS = {
   'سبعميه': 700, 'ثمنميه': 800, 'تسعميه': 900
 };
 
+function parseIraqiFraction(norm) {
+  const reMinus = /(?:^|\s)(?:و\s*)?(?:الا|اله|إلا)\s*ربع(?=$|[\s.,،!؟])/;
+  if (reMinus.test(norm)) {
+    return { delta: -250, standalone: 750, isMinusQuarter: true, cleaned: norm.replace(reMinus, ' ').trim() };
+  }
+  const reThreeQ = /(?:^|\s)(?:و\s*)?(?:ب)?(?:ثلاث|ثلاثه|ثلث|تلث|تلت|تلاث)\s*(?:ارباع|اربع)(?=$|[\s.,،!؟])/;
+  if (reThreeQ.test(norm)) {
+    return { delta: 750, standalone: 750, isMinusQuarter: false, cleaned: norm.replace(reThreeQ, ' ').trim() };
+  }
+  const reHalf = /(?:^|\s)(?:و\s*)?(?:ب)?(?:نص|نصف)(?=$|[\s.,،!؟])/;
+  if (reHalf.test(norm)) {
+    return { delta: 500, standalone: 500, isMinusQuarter: false, cleaned: norm.replace(reHalf, ' ').trim() };
+  }
+  const reQuarter = /(?:^|\s)(?:و\s*)?(?:ب)?ربع(?=$|[\s.,،!؟])/;
+  if (reQuarter.test(norm)) {
+    return { delta: 250, standalone: 250, isMinusQuarter: false, cleaned: norm.replace(reQuarter, ' ').trim() };
+  }
+  return { delta: 0, standalone: 0, isMinusQuarter: false, cleaned: norm };
+}
+
+function applyIraqiFraction(baseIqd, frac) {
+  if (!frac || (!frac.delta && !frac.standalone)) return baseIqd;
+  if (baseIqd <= 0) return frac.standalone;
+  if (frac.isMinusQuarter) return Math.max(0, baseIqd - 250);
+  return baseIqd + frac.delta;
+}
+
 function extractAmountFromText(raw) {
   const norm = fuzzyCorrectText(raw);
+  const frac = parseIraqiFraction(norm);
+  const baseNorm = frac.cleaned;
 
   if (/مليون\s+ونص/.test(norm)) return 1500000;
   if (/نص\s+مليون/.test(norm)) return 500000;
   if (/ربع\s+مليون/.test(norm)) return 250000;
-  if (/مليون/.test(norm)) {
-    const mDigit = norm.match(/(\d+(?:\.\d+)?)\s*مليون/);
+  if (/مليون/.test(baseNorm)) {
+    const mDigit = baseNorm.match(/(\d+(?:\.\d+)?)\s*مليون/);
     if (mDigit) return Number(mDigit[1]) * 1000000;
     return 1000000;
   }
 
-  const numK = norm.match(/(\d+(?:[.,]\d+)?)\s*(?:الف|الاف|الوف|الفا|الفه|k)(?=$|[\s.,،!؟])/);
+  const numK = baseNorm.match(/(\d+(?:[.,]\d+)?)\s*(?:الف|الاف|الوف|الفا|الفه|k)(?=$|[\s.,،!؟])/);
   if (numK) {
     const base = parseFloat(numK[1].replace(',', '.'));
-    const half = /ونص/.test(norm) ? 500 : 0;
-    return base * 1000 + half;
+    return applyIraqiFraction(base * 1000, frac);
   }
 
-  if (/الفين/.test(norm)) return 2000;
-  const wordMatches = norm.match(/(?:^|\s|ب)([ا-ي]+)(?:\s+و\s*([ا-ي]+))?\s*(?:الف|الاف|الوف)(?:\s|$)/);
+  if (/(?:^|\s|ب)الفين(?=$|[\s.,،!؟])/.test(baseNorm)) return applyIraqiFraction(2000, frac);
+  const wordMatches = baseNorm.match(/(?:^|\s|ب)([ا-ي]+)(?:\s+و\s*([ا-ي]+))?\s*(?:الف|الاف|الوف)(?:\s|$)/);
   if (wordMatches) {
     const w1 = WORD_NUMS[wordMatches[1]] || 0;
     const w2 = wordMatches[2] ? (WORD_NUMS[wordMatches[2]] || 0) : 0;
     const sum = w1 + w2;
-    if (sum > 0) return sum * 1000;
+    if (sum > 0) return applyIraqiFraction(sum * 1000, frac);
   }
-  if (/(?:^|\s)الف(?:\s|$)/.test(norm)) return /ونص/.test(norm) ? 1500 : 1000;
+  if (/(?:^|\s|ب)الف(?=$|[\s.,،!؟])/.test(baseNorm)) return applyIraqiFraction(1000, frac);
 
-  const plainNum = norm.match(/(\d+(?:[.,]\d+)?)/);
+  const plainNum = baseNorm.match(/(\d+(?:[.,]\d+)?)/);
   if (plainNum) {
     const val = parseFloat(plainNum[1].replace(',', '.'));
-    if (val > 0 && val < 100 && !/\bدينار\b/.test(norm)) return val * 1000;
-    return val;
+    const baseIqd = (val > 0 && val < 100 && !/\bدينار\b/.test(baseNorm)) ? val * 1000 : val;
+    return applyIraqiFraction(baseIqd, frac);
   }
 
   for (const [w, val] of Object.entries(WORD_NUMS)) {
-    if (new RegExp(`(?:^|\\s|ب)${w}(?:\\s|$)`).test(norm)) {
-      return val >= 100 ? val : val * 1000;
+    if (new RegExp(`(?:^|\\s|ب)${w}(?:\\s|$)`).test(baseNorm)) {
+      const baseIqd = val >= 100 ? val : val * 1000;
+      return applyIraqiFraction(baseIqd, frac);
     }
   }
+  if (frac.standalone > 0) return frac.standalone;
   return 0;
 }
 
@@ -357,7 +388,7 @@ function suggestCategory(desc, type) {
   const n = normalizeArabic(desc).toLowerCase();
   if (type === 'lent' || type === 'borrowed') return 'ديون وتسويات';
   if (type === 'income') return 'دخل وراتب';
-  if (/شاورما|كص|فلافل|كباب|تكة|دولمة|برياني|مطعم|كافتيريا|غداء|عشاء|ريوك|فطور|قهوه|كوفي|جاي|شاي|صمون|خبز|سمك|دجاج|لحم|حلويات|بقلاوة|بقاله|سوبرماركت|اسواق|ماركت|مسواك|عصير|ببسي|مي|طلب|طلبات|توصيل|توترز|بلي\s*فود|shawarma|food|coffee|lunch/.test(n)) return 'طعام ومشروبات';
+  if (/لفه|سندويش|بركر|بيتزا|تمن|مرق|شاورما|كص|فلافل|كباب|تكة|دولمة|برياني|مطعم|كافتيريا|غداء|عشاء|ريوك|فطور|قهوه|كوفي|جاي|شاي|صمون|خبز|سمك|دجاج|لحم|حلويات|بقلاوة|بقاله|سوبرماركت|اسواق|ماركت|مسواك|عصير|ببسي|مي|طلب|طلبات|توصيل|توترز|بلي\s*فود|shawarma|food|coffee|lunch/.test(n)) return 'طعام ومشروبات';
   if (/بنزين|بانزين|كاز|دهن|تكسي|تاكسي|كريم|بلي|اوبر|كيا|ستوته|توك\s*توك|نقل|سياره|كراج|غسل|بنجر|بنشر|صيانه|ميكانيك|بطاريه|تاير|fuel|taxi|uber/.test(n)) return 'نقل ومواصلات';
   if (/كارت|رصيد|اسيا|اسياسيل|زين|اثير|كورك|انترنت|نت|واي\s*فاي|برج|اشتراك|كهرباء|مولده|امبير|ايجار|ماء|ماي|فاتوره|غاز|قسط|جمعيه/.test(n)) return 'فواتير واشتراكات';
   if (/دواء|علاج|صيدليه|دكتور|طبيب|عياده|مستشفى|مختبر|تحليل|اشعه|سنان|اسنان|نظاره|عدسات|عملية/.test(n)) return 'صحة وعلاج';
@@ -388,7 +419,9 @@ function parseSmartSentence(rawText) {
   const amountWords = Object.keys(WORD_NUMS).map((w) => `ب?${w}`).join('|');
   let desc = norm
     .replace(/\d+(?:[.,]\d+)?\s*(?:الف|الاف|مليون|دينار|د\.ع|k)?/gi, '')
-    .replace(new RegExp(`(?:^|\\s)(?:${amountWords}|الاف|الف|الفين|ونص|ربع|نص|مليون|دينار|ب|اشتريت|صرفت|صرف|دفعت|اخذت|الدخل|الوارد|ضيف|سجل|خلي)(?=\\s|$)`, 'gi'), ' ')
+    .replace(/(?:^|\s)(?:و\s*)?(?:الا|اله|إلا)\s*ربع(?=\s|$)/gi, ' ')
+    .replace(/(?:^|\s)(?:و\s*)?ب?(?:ثلاث|ثلاثه|ثلث|تلث|تلت|تلاث)\s*(?:ارباع|اربع)(?=\s|$)/gi, ' ')
+    .replace(new RegExp(`(?:^|\\s)(?:${amountWords}|الاف|بالف|الف|بالفين|الفين|وربع|بربع|ربع|ونص|بنص|نص|ونصف|نصف|مليون|دينار|ب|اشتريت|صرفت|صرف|دفعت|اخذت|الدخل|الوارد|ضيف|سجل|خلي)(?=\\s|$)`, 'gi'), ' ')
     .replace(/\s+/g, ' ')
     .trim();
   if (!desc) desc = type === 'income' ? 'دخل' : (type === 'expense' ? 'مصروف' : (person ? `دين (${person})` : 'دين'));

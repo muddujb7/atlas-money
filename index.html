@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=52" />
+  <link rel="stylesheet" href="./styles.css?v=53" />
 </head>
 <body>
   <div class="container">
@@ -275,6 +275,10 @@
         </div>
         <div id="cycleReportContent"></div>
       </div>
+      <div class="panel-box" id="salaryFlowBox" style="margin-bottom:14px;">
+        <h3>وين راح راتبك؟</h3>
+        <div id="salaryFlowContent"></div>
+      </div>
       <div class="panel-box" id="monthCompareBox" style="margin-bottom:14px;">
         <h3>مقارنة ذكية مع الشهر السابق</h3>
         <div id="monthCompareContent"></div>
@@ -466,6 +470,7 @@
         <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); pasteBankNotification();">لصق إشعار بنكي (سوبر كي / زين كاش)</button>
         <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); openBillsModal();">تذكير الفواتير والاشتراكات الثابتة</button>
         <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); openNotesModal();">المفكرة والتذكيرات المالية</button>
+        <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); copyQuickMicLink();">نسخ رابط المايك السريع (?mic=1)</button>
         <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); shareActiveFund();">نسخ رابط مشاركة الصندوق</button>
         <button class="menu-item-btn hidden" id="cloudSignOutBtn" style="color:var(--danger);" onclick="closeModal('actionsMenuModal'); cloudAuthSignOut && cloudAuthSignOut();">تسجيل الخروج من Google</button>
       </div>
@@ -690,7 +695,7 @@
 
   <canvas id="statementCanvas" style="display:none;"></canvas>
   <div class="toast" id="toast">تم الحفظ</div>
-  <script type="module" src="./firebase-cloud.js?v=52"></script>
-  <script src="./app.js?v=52"></script>
+  <script type="module" src="./firebase-cloud.js?v=53"></script>
+  <script src="./app.js?v=53"></script>
 </body>
 </html>

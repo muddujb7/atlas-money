@@ -3450,6 +3450,71 @@ try {
   }
 } catch {}
 
+// --- WHERE DID YOUR SALARY GO? INFOGRAPHIC (#4) ---
+function renderSalaryFlow() {
+  const box = document.getElementById('salaryFlowContent');
+  if (!box) return;
+  const fund = getActiveFund();
+  const sum = computeFundSummary(fund.id);
+  const totalIn = sum.income > 0 ? sum.income : sum.expense;
+  if (totalIn <= 0) {
+    box.innerHTML = '<div style="font-size:0.84rem; color:var(--muted);">سجّل دخلك أو مصاريفك ليظهر مسار الراتب هنا.</div>';
+    return;
+  }
+
+  const byCat = {};
+  for (const t of sum.list) {
+    if (t.type === 'expense') byCat[t.category] = (byCat[t.category] || 0) + t.amount;
+  }
+  const palette = ['#f43f5e', '#f59e0b', '#3b82f6', '#a855f7', '#ec4899', '#14b8a6', '#64748b'];
+  const flows = Object.entries(byCat)
+    .sort((a, b) => b[1] - a[1])
+    .map(([name, val], idx) => ({
+      name,
+      val,
+      color: palette[idx % palette.length],
+      pct: Math.round((val / totalIn) * 100)
+    }));
+
+  if (sum.lent > 0) {
+    flows.push({ name: 'قروض أعطيتها', val: sum.lent, color: '#0ea5e9', pct: Math.round((sum.lent / totalIn) * 100) });
+  }
+  const saved = Math.max(0, sum.income - sum.expense - sum.lent);
+  if (sum.income > 0 && saved > 0) {
+    flows.push({ name: 'المتبقي / التوفير', val: saved, color: '#10b981', pct: Math.round((saved / totalIn) * 100) });
+  }
+
+  const barSegs = flows.map((f) => {
+    const w = Math.max(2, Math.min(100, (f.val / totalIn) * 100));
+    return `<div title="${escapeHtml(f.name)}: ${formatIQD(f.val)}" style="width:${w}%; background:${f.color}; height:100%;"></div>`;
+  }).join('');
+
+  const rowsHtml = flows.map((f) => `
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:0.8rem; padding:4px 0;">
+      <div style="display:flex; align-items:center; gap:7px; min-width:0;">
+        <span style="width:10px; height:10px; border-radius:50%; background:${f.color}; flex-shrink:0;"></span>
+        <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(f.name)}</span>
+      </div>
+      <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+        <strong>${formatIQD(f.val)}</strong>
+        <span style="min-width:34px; text-align:left; color:var(--muted); font-weight:700;">${f.pct}%</span>
+      </div>
+    </div>
+  `).join('');
+
+  box.innerHTML = `
+    <div style="font-size:0.78rem; color:var(--muted); margin-bottom:8px;">
+      ${sum.income > 0 ? `إجمالي الدخل: <strong style="color:var(--text);">${formatIQD(sum.income)}</strong>` : `إجمالي المصاريف: <strong style="color:var(--text);">${formatIQD(sum.expense)}</strong>`}
+    </div>
+    <div style="display:flex; height:12px; border-radius:999px; overflow:hidden; background:var(--surface-elevated); margin-bottom:12px; gap:1px;">
+      ${barSegs}
+    </div>
+    <div style="display:flex; flex-direction:column; gap:3px;">
+      ${rowsHtml}
+    </div>
+  `;
+}
+
 window.renderAll = function () {
   renderFundSelector();
   renderQuickPins();
@@ -3465,6 +3530,7 @@ window.renderAll = function () {
   document.getElementById('borrowedTotal').textContent = formatIQD(sum.borrowed);
   renderBudgetBar(fund, sum.list);
   renderCycleReport();
+  renderSalaryFlow();
   renderMonthComparison();
   renderInstallments();
   renderGoals();
@@ -3896,6 +3962,12 @@ window.copySharedInviteLink = async function (shareId) {
   showToast('تم نسخ رابط الدعوة للمشاركة');
 };
 
+window.copyQuickMicLink = async function () {
+  const micUrl = `${window.location.origin}${window.location.pathname}?mic=1`;
+  await copyTextSafe(micUrl);
+  showToast('تم نسخ رابط المايك السريع — أضفه للشاشة الرئيسية');
+};
+
 try {
   const urlParams = new URLSearchParams(window.location.search);
   const joinParam = urlParams.get('join');
@@ -3911,6 +3983,12 @@ try {
     if (inp) inp.value = sharedText.trim();
     window.history.replaceState({}, '', window.location.pathname);
     setTimeout(() => window.parseAndReview(), 150);
+  }
+  if (urlParams.get('mic') === '1') {
+    window.history.replaceState({}, '', window.location.pathname);
+    setTimeout(() => {
+      if (typeof window.toggleVoiceInput === 'function') window.toggleVoiceInput();
+    }, 250);
   }
 } catch {}
 

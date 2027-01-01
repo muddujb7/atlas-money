@@ -18,6 +18,14 @@
       "purpose": "any maskable"
     }
   ],
+  "shortcuts": [
+    {
+      "name": "تسجيل بالمايك فوراً",
+      "short_name": "المايك",
+      "url": "./?mic=1",
+      "icons": [{ "src": "./icon.svg", "sizes": "any" }]
+    }
+  ],
   "share_target": {
     "action": "./",
     "method": "GET",

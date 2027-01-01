@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=62" />
+  <link rel="stylesheet" href="./styles.css?v=63" />
 </head>
 <body>
   <div class="container">
@@ -289,6 +289,13 @@
       <div class="panel-box" id="salaryFlowBox" style="margin-bottom:14px;">
         <h3>وين راح راتبك؟</h3>
         <div id="salaryFlowContent"></div>
+      </div>
+      <div class="panel-box" id="commitmentsRadarBox" style="margin-bottom:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <h3 style="margin-bottom:0;">رادار الالتزامات والاشتراكات الثابتة</h3>
+          <button class="icon-btn" style="padding:5px 11px; font-size:0.76rem;" onclick="openBillsModal()">إدارة الفواتير</button>
+        </div>
+        <div id="commitmentsRadarContent"></div>
       </div>
       <div class="panel-box" id="monthCompareBox" style="margin-bottom:14px;">
         <h3>مقارنة ذكية مع الشهر السابق</h3>
@@ -708,7 +715,7 @@
 
   <canvas id="statementCanvas" style="display:none;"></canvas>
   <div class="toast" id="toast">تم الحفظ</div>
-  <script type="module" src="./firebase-cloud.js?v=62"></script>
-  <script src="./app.js?v=62"></script>
+  <script type="module" src="./firebase-cloud.js?v=63"></script>
+  <script src="./app.js?v=63"></script>
 </body>
 </html>

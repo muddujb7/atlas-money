@@ -3390,12 +3390,16 @@ function renderBillsModalList() {
     box.innerHTML = '<div style="font-size:0.82rem; color:var(--muted);">لا توجد فواتير ثابتة مضافة لهذا الصندوق.</div>';
     return;
   }
-  box.innerHTML = bills.map((b) => `
-    <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 10px; border:1px solid var(--border); border-radius:10px; margin-bottom:6px; font-size:0.84rem;">
-      <div><strong>${escapeHtml(b.name)}</strong> · ${formatIQD(b.amount)} <small style="color:var(--muted);">(يوم ${b.day})</small></div>
-      <button class="icon-btn" style="padding:3px 8px; font-size:0.74rem; color:var(--danger);" onclick="deleteBill('${escapeHtml(b.id)}')">✕</button>
-    </div>
-  `).join('');
+  const totalBills = bills.reduce((s, b) => s + (Number(b.amount) || 0), 0);
+  box.innerHTML = `
+    <div style="font-size:0.8rem; color:var(--accent); font-weight:800; margin-bottom:8px;">مجموع الفواتير الشهرية الثابتة: ${formatIQD(totalBills)}</div>
+    ${bills.map((b) => `
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 10px; border:1px solid var(--border); border-radius:10px; margin-bottom:6px; font-size:0.84rem;">
+        <div><strong>${escapeHtml(b.name)}</strong> · ${formatIQD(b.amount)} <small style="color:var(--muted);">(يوم ${b.day})</small></div>
+        <button class="icon-btn" style="padding:3px 8px; font-size:0.74rem; color:var(--danger);" onclick="deleteBill('${escapeHtml(b.id)}')">✕</button>
+      </div>
+    `).join('')}
+  `;
 }
 
 window.createBill = function () {
@@ -3777,6 +3781,47 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
   }, { passive: true });
 }
 
+// --- FIXED COMMITMENTS & SUBSCRIPTIONS RADAR (#5) ---
+function renderCommitmentsRadar() {
+  const box = document.getElementById('commitmentsRadarContent');
+  if (!box) return;
+  const fund = getActiveFund();
+  const sum = computeFundSummary(fund.id);
+  const mKey = getCurrentMonthKey();
+
+  const bills = (appState.bills || []).filter((b) => b.fundId === fund.id);
+  const activeInst = (appState.installments || []).filter((i) => i.fundId === fund.id && i.paidMonths < i.totalMonths);
+
+  if (!bills.length && !activeInst.length) {
+    box.innerHTML = '<div style="font-size:0.84rem; color:var(--muted);">أضف فواتيرك الثابتة (مولدة، إنترنت، إيجار) أو أقساطك ليحسب الرادار صافي فلوسك الحرّة تلقائياً.</div>';
+    return;
+  }
+
+  const billsTotal = bills.reduce((s, b) => s + (Number(b.amount) || 0), 0);
+  const paidBills = bills.filter((b) => b.lastPaidMonthKey === mKey).reduce((s, b) => s + (Number(b.amount) || 0), 0);
+  const remBills = Math.max(0, billsTotal - paidBills);
+  const instTotal = activeInst.reduce((s, i) => s + (Number(i.monthlyAmount) || 0), 0);
+  const totalFixed = billsTotal + instTotal;
+
+  const incomeBase = sum.income > 0 ? sum.income : (fund.salaryAmount > 0 ? fund.salaryAmount : 0);
+  const ratioPct = incomeBase > 0 ? Math.min(100, Math.round((totalFixed / incomeBase) * 100)) : 0;
+  const freeDisposable = incomeBase > 0 ? Math.max(0, incomeBase - totalFixed) : Math.max(0, sum.balance - remBills);
+  const barColor = ratioPct >= 70 ? 'over' : (ratioPct >= 45 ? 'warn' : '');
+
+  box.innerHTML = `
+    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(145px, 1fr)); gap:8px; margin-bottom:10px;">
+      <div class="stat-box"><span>إجمالي الالتزامات الشهرية</span><strong style="color:var(--warn);">${formatIQD(totalFixed)}</strong></div>
+      <div class="stat-box"><span>نسبة من الدخل</span><strong>${incomeBase > 0 ? `${ratioPct}%` : '—'}</strong></div>
+      <div class="stat-box"><span>صافي الفلوس الحرّة</span><strong style="color:var(--accent);">${formatIQD(freeDisposable)}</strong></div>
+    </div>
+    ${incomeBase > 0 ? `<div class="bar-track" style="margin-bottom:8px;"><div class="bar-fill ${barColor}" style="width:${ratioPct}%"></div></div>` : ''}
+    <div style="font-size:0.78rem; color:var(--muted); display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+      <span>فواتير: ${formatIQD(billsTotal)} · أقساط: ${formatIQD(instTotal)}</span>
+      <span>${remBills > 0 ? `متبقي فواتير هذا الشهر: ${formatIQD(remBills)}` : 'فواتير هذا الشهر مدفوعة بالكامل'}</span>
+    </div>
+  `;
+}
+
 window.renderAll = function () {
   renderFundSelector();
   renderQuickPins();
@@ -3793,6 +3838,7 @@ window.renderAll = function () {
   renderBudgetBar(fund, sum.list);
   renderCycleReport();
   renderSalaryFlow();
+  renderCommitmentsRadar();
   renderMonthComparison();
   renderInstallments();
   renderGoals();

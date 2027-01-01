@@ -257,7 +257,10 @@ const FUZZY_LEXICON = [
   'افتح', 'امسح', 'احذف', 'تراجع', 'صفر', 'تصفير', 'ضيف', 'سجل', 'رصيدي', 'الرصيد', 'باقيلي', 'فلوسي',
   'مصاريفي', 'مصاريف', 'المصاريف', 'دخلي', 'وضعي', 'مسموحلي',
   'الاحصائيات', 'احصائيات', 'الديون', 'ديون', 'المعاملات', 'معاملات', 'الصناديق', 'صناديق',
-  'شاورما', 'بنزين', 'تكسي', 'صمون', 'مطعم', 'قهوه', 'كوفي', 'فواتير', 'كهرباء', 'انترنت', 'ايجار', 'صيدليه', 'علاج'
+  'شاورما', 'فلافل', 'كص', 'كباب', 'بركر', 'بيتزا', 'دولمه', 'سمك', 'دجاج', 'تمن', 'مرق', 'شاي', 'جاي', 'بيبسي', 'عصير',
+  'بنزين', 'تكسي', 'كريم', 'بلي', 'توصيل', 'صمون', 'مطعم', 'قهوه', 'كوفي', 'فطور', 'غداء', 'عشاء', 'ريوك',
+  'فواتير', 'اشتراك', 'اشتراكات', 'كهرباء', 'مولده', 'انترنت', 'ايجار', 'كارت', 'رصيد', 'اسيا', 'اسياسيل', 'زين', 'كورك',
+  'صيدليه', 'علاج', 'دواء', 'حلاقه', 'ملابس', 'سوبرماركت', 'اسواق'
 ];
 
 function editDistance(a, b) {
@@ -287,7 +290,7 @@ function fuzzyCorrectWord(word) {
     if (WORD_NUMS[stem] || FUZZY_LEXICON.includes(stem)) return word;
   }
 
-  const maxDist = word.length <= 4 ? 1 : 2;
+  const maxDist = 1;
   if (word.length < 4) return word;
   let best = word;
   let bestDist = maxDist + 1;
@@ -401,6 +404,17 @@ function extractAmountFromText(raw) {
     const val = parseFloat(plainNum[1].replace(',', '.'));
     const baseIqd = (val > 0 && val < 100 && !/\bدينار\b/.test(baseNorm)) ? val * 1000 : val;
     return applyIraqiFraction(baseIqd, frac);
+  }
+
+  const compoundWordMatch = baseNorm.match(/(?:^|\s|ب)([ا-ي]+)\s+و([ا-ي]+)(?=$|\s)/);
+  if (compoundWordMatch) {
+    const w1 = WORD_NUMS[compoundWordMatch[1]] || 0;
+    const w2 = WORD_NUMS[compoundWordMatch[2]] || 0;
+    if (w1 > 0 && w2 > 0) {
+      const sum = w1 + w2;
+      const baseIqd = sum >= 100 ? sum : sum * 1000;
+      return applyIraqiFraction(baseIqd, frac);
+    }
   }
 
   for (const [w, val] of Object.entries(WORD_NUMS)) {
@@ -802,11 +816,16 @@ window.handleVoiceCommand = function (rawText, fromVoice = true) {
 function splitMultiTransactions(raw) {
   const cleaned = String(raw ?? '').trim();
   if (!cleaned) return [];
-  // First split on explicit delimiters (commas, newlines)
   const coarse = cleaned.split(/[\n،,]+/).map((s) => s.trim()).filter(Boolean);
   const amountWords = Object.keys(WORD_NUMS).map((w) => `ب?${w}`).join('|');
+  const fracTail = `(?:\\s+(?:(?:و\\s*)?(?:نص|نصف|ربع|ثلاث\\s*ارباع|ثلاثه\\s*ارباع|تلث\\s*اربع|تلت\\s*اربع)|(?:الا|اله|إلا)\\s*ربع))?`;
+  const unitTail = `(?:\\s*(?:الف|الاف|الوف|مليون|دينار|د\\.ع|k))?`;
   const amtPattern = new RegExp(
-    `(\\d+(?:[.,]\\d+)?\\s*(?:الف|الاف|مليون|دينار|د\\.ع|k)?(?:\\s*ونص)?|(?:ب)?(?:${amountWords})\\s*(?:الف|الاف)(?:\\s*ونص)?|(?:ب)?(?:ميه|مائه|ميتين|مئتين|ثلاثميه|اربعميه|خمسميه|ستميه|سبعميه|ثمنميه|تسعميه|الفين|الف)(?:\\s*ونص)?)`,
+    `(?:^|\\s)(` +
+      `\\d+(?:[.,]\\d+)?${unitTail}${fracTail}` +
+      `|(?:ب)?(?:${amountWords})(?:\\s+و\\s*(?:${amountWords}))?(?:\\s*(?:الف|الاف|الوف))?${fracTail}` +
+      `|(?:ب)?(?:ميه|مائه|ميتين|مئتين|ثلاثميه|اربعميه|خمسميه|ستميه|سبعميه|ثمنميه|تسعميه|الفين|الف|ثلاث\\s*ارباع|تلث\\s*اربع|تلت\\s*اربع|الا\\s*ربع|اله\\s*ربع|ربع|نص|نصف)${fracTail}` +
+    `)(?=$|\\s)`,
     'gi'
   );
   const results = [];
@@ -821,7 +840,7 @@ function splitMultiTransactions(raw) {
     for (const m of matches) {
       const end = m.index + m[0].length;
       let part = normChunk.slice(cursor, end).trim();
-      if (cursor > 0) part = part.replace(/^و(?:\s+|(?=ا))/, '').trim();
+      if (cursor > 0) part = part.replace(/^و(?:\s+|(?=[اب]))/, '').trim();
       if (part) results.push(part);
       cursor = end;
     }
@@ -1731,16 +1750,18 @@ window.renderTransactions = function () {
 function attachTxSwipeHandlers(container) {
   if (!container || typeof container.querySelectorAll !== 'function') return;
   container.querySelectorAll('.tx-card[data-tx-id]').forEach((card) => {
-    let sx = 0, sy = 0, dx = 0, swiping = false;
+    let sx = 0, sy = 0, dx = 0, swiping = false, edgeBlocked = false;
     card.addEventListener('touchstart', (e) => {
       if (e.touches.length !== 1) return;
       sx = e.touches[0].clientX;
       sy = e.touches[0].clientY;
+      const vw = (typeof window !== 'undefined' && window.innerWidth) || 390;
+      edgeBlocked = sx < 26 || sx > vw - 26;
       dx = 0;
       swiping = false;
     }, { passive: true });
     card.addEventListener('touchmove', (e) => {
-      if (e.touches.length !== 1) return;
+      if (edgeBlocked || e.touches.length !== 1) return;
       const mx = e.touches[0].clientX - sx;
       const my = e.touches[0].clientY - sy;
       if (!swiping && Math.abs(mx) > 14 && Math.abs(mx) > Math.abs(my) * 1.3) {
@@ -1748,11 +1769,12 @@ function attachTxSwipeHandlers(container) {
         card.classList.add('swiping');
       }
       if (swiping) {
+        if (e.cancelable) e.preventDefault();
         dx = Math.max(-110, Math.min(110, mx));
         card.style.transform = `translateX(${dx}px)`;
         card.style.opacity = String(Math.max(0.45, 1 - Math.abs(dx) / 180));
       }
-    }, { passive: true });
+    }, { passive: false });
     const resetCard = () => {
       card.classList.remove('swiping');
       card.style.transform = '';

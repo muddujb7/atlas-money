@@ -818,17 +818,22 @@ function renderFunds() {
   }).join('');
 }
 
+function clampMonthDay(year, month, day) {
+  const lastDay = new Date(year, month + 1, 0).getDate();
+  return new Date(year, month, Math.min(day, lastDay), 0, 0, 0, 0);
+}
+
 function getPaydayCycleRange(payday, refDate = new Date()) {
-  const day = Math.min(28, Math.max(1, Number(payday) || 1));
+  const day = Math.min(30, Math.max(1, Number(payday) || 1));
   const y = refDate.getFullYear();
   const m = refDate.getMonth();
-  let start = new Date(y, m, day, 0, 0, 0, 0);
+  let start = clampMonthDay(y, m, day);
   if (refDate < start) {
-    start = new Date(y, m - 1, day, 0, 0, 0, 0);
+    start = clampMonthDay(y, m - 1, day);
   }
-  const next = new Date(start.getFullYear(), start.getMonth() + 1, day, 0, 0, 0, 0);
+  const next = clampMonthDay(start.getFullYear(), start.getMonth() + 1, day);
   const daysLeft = Math.max(0, Math.ceil((next.getTime() - refDate.getTime()) / (1000 * 3600 * 24)));
-  const cycleKey = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  const cycleKey = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`;
   return { startMs: start.getTime(), endMs: next.getTime(), cycleKey, daysLeft };
 }
 
@@ -843,7 +848,7 @@ window.openPaydayModal = function () {
 window.savePaydaySettings = function () {
   const fund = getActiveFund();
   const rawDay = parseInt(document.getElementById('paydayDayInput').value, 10) || 0;
-  fund.payday = rawDay > 0 ? Math.min(28, Math.max(1, rawDay)) : 0;
+  fund.payday = rawDay > 0 ? Math.min(30, Math.max(1, rawDay)) : 0;
   fund.salaryAmount = Math.max(0, parseFloat(document.getElementById('paydaySalaryInput').value) || 0);
   fund.autoAddSalary = document.getElementById('paydayAutoAdd').checked;
   saveState();

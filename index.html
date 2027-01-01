@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=5" />
+  <link rel="stylesheet" href="./styles.css?v=6" />
 </head>
 <body>
   <div class="container">
@@ -305,8 +305,8 @@
         <button class="icon-btn" onclick="closeModal('paydayModal')">✕</button>
       </div>
       <div style="display:flex; flex-direction:column; gap:10px;">
-        <label class="label-muted">يوم استلام الراتب بالشهر (1 إلى 28):</label>
-        <input id="paydayDayInput" type="number" min="0" max="28" class="field-input" placeholder="مثال: 25 (أو 0 للإلغاء)" />
+        <label class="label-muted">يوم استلام الراتب بالشهر (1 إلى 30):</label>
+        <input id="paydayDayInput" type="number" min="0" max="30" class="field-input" placeholder="مثال: 25 أو 30 (أو 0 للإلغاء)" />
         <label class="label-muted">مبلغ الراتب الافتراضي (د.ع):</label>
         <input id="paydaySalaryInput" type="number" min="0" step="any" class="field-input" placeholder="مثال: 1000000" />
         <label class="toggle-inline">
@@ -335,6 +335,6 @@
 
   <canvas id="statementCanvas" style="display:none;"></canvas>
   <div class="toast" id="toast">تم الحفظ ✓</div>
-  <script src="./app.js?v=5"></script>
+  <script src="./app.js?v=6"></script>
 </body>
 </html>

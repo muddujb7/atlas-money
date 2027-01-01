@@ -22,8 +22,8 @@ function defaultState() {
   return {
     activeFundId: 'f_home',
     funds: [
-      { id: 'f_home', name: 'مصاريف البيت', member: 'أنا', budget: 0 },
-      { id: 'f_work', name: 'العمل', member: 'أنا', budget: 0 }
+      { id: 'f_home', name: 'مصاريف البيت', member: 'أنا', budget: 0, payday: 0, salaryAmount: 0, autoAddSalary: false, lastSalaryCycleKey: '' },
+      { id: 'f_work', name: 'العمل', member: 'أنا', budget: 0, payday: 0, salaryAmount: 0, autoAddSalary: false, lastSalaryCycleKey: '' }
     ],
     quickPins: [],
     transactions: []
@@ -38,7 +38,16 @@ function loadState() {
       if (Array.isArray(parsed.funds) && parsed.funds.length) {
         return {
           activeFundId: parsed.activeFundId || parsed.funds[0].id,
-          funds: parsed.funds.map((f) => ({ id: f.id, name: f.name, member: f.member || 'أنا', budget: Number(f.budget) || 0 })),
+          funds: parsed.funds.map((f) => ({
+            id: f.id,
+            name: f.name,
+            member: f.member || 'أنا',
+            budget: Number(f.budget) || 0,
+            payday: Number(f.payday) || 0,
+            salaryAmount: Number(f.salaryAmount) || 0,
+            autoAddSalary: !!f.autoAddSalary,
+            lastSalaryCycleKey: f.lastSalaryCycleKey || ''
+          })),
           quickPins: Array.isArray(parsed.quickPins) ? parsed.quickPins : [],
           transactions: Array.isArray(parsed.transactions) ? parsed.transactions : []
         };
@@ -669,7 +678,15 @@ window.renderTransactions = function () {
       if (dateFilter === 'today' && txDate.toDateString() !== todayStr) return false;
       const ageDays = (nowMs - txDate.getTime()) / (1000 * 3600 * 24);
       if (dateFilter === 'week' && ageDays > 7) return false;
-      if (dateFilter === 'month' && (txDate.getMonth() !== now.getMonth() || txDate.getFullYear() !== now.getFullYear())) return false;
+      if (dateFilter === 'month') {
+        if (fund.payday > 0) {
+          const range = getPaydayCycleRange(fund.payday, now);
+          const ms = txDate.getTime();
+          if (ms < range.startMs || ms >= range.endMs) return false;
+        } else if (txDate.getMonth() !== now.getMonth() || txDate.getFullYear() !== now.getFullYear()) {
+          return false;
+        }
+      }
     }
     if (query) {
       const hay = `${t.desc} ${t.category} ${t.person || ''} ${(t.tags || []).join(' ')} ${t.note || ''}`.toLowerCase();
@@ -801,6 +818,112 @@ function renderFunds() {
   }).join('');
 }
 
+function getPaydayCycleRange(payday, refDate = new Date()) {
+  const day = Math.min(28, Math.max(1, Number(payday) || 1));
+  const y = refDate.getFullYear();
+  const m = refDate.getMonth();
+  let start = new Date(y, m, day, 0, 0, 0, 0);
+  if (refDate < start) {
+    start = new Date(y, m - 1, day, 0, 0, 0, 0);
+  }
+  const next = new Date(start.getFullYear(), start.getMonth() + 1, day, 0, 0, 0, 0);
+  const daysLeft = Math.max(0, Math.ceil((next.getTime() - refDate.getTime()) / (1000 * 3600 * 24)));
+  const cycleKey = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  return { startMs: start.getTime(), endMs: next.getTime(), cycleKey, daysLeft };
+}
+
+window.openPaydayModal = function () {
+  const fund = getActiveFund();
+  document.getElementById('paydayDayInput').value = fund.payday || '';
+  document.getElementById('paydaySalaryInput').value = fund.salaryAmount || '';
+  document.getElementById('paydayAutoAdd').checked = !!fund.autoAddSalary;
+  window.openModal('paydayModal');
+};
+
+window.savePaydaySettings = function () {
+  const fund = getActiveFund();
+  const rawDay = parseInt(document.getElementById('paydayDayInput').value, 10) || 0;
+  fund.payday = rawDay > 0 ? Math.min(28, Math.max(1, rawDay)) : 0;
+  fund.salaryAmount = Math.max(0, parseFloat(document.getElementById('paydaySalaryInput').value) || 0);
+  fund.autoAddSalary = document.getElementById('paydayAutoAdd').checked;
+  saveState();
+  window.closeModal('paydayModal');
+  checkPaydayCycle();
+  window.renderAll();
+  showToast('تم حفظ موعد الراتب ✓');
+};
+
+function checkPaydayCycle() {
+  const fund = getActiveFund();
+  const chip = document.getElementById('paydayChipText');
+  const banner = document.getElementById('paydayBanner');
+  if (!fund.payday || fund.payday <= 0) {
+    if (chip) chip.textContent = 'موعد الراتب';
+    if (banner) banner.classList.add('hidden');
+    return;
+  }
+  const range = getPaydayCycleRange(fund.payday);
+  if (chip) chip.textContent = range.daysLeft === 0 ? 'اليوم يوم الراتب!' : `باقي ${range.daysLeft} يوم للراتب`;
+
+  const isNewCycle = fund.lastSalaryCycleKey !== range.cycleKey;
+  if (isNewCycle && fund.salaryAmount > 0) {
+    if (fund.autoAddSalary) {
+      appState.transactions.unshift({
+        id: 'tx_sal_' + Date.now(),
+        fundId: fund.id,
+        type: 'income',
+        amount: fund.salaryAmount,
+        paidAmount: 0,
+        desc: `راتب الدورة (${range.cycleKey})`,
+        category: 'دخل وراتب',
+        person: '',
+        tags: ['#راتب'],
+        note: 'إضافة تلقائية حسب موعد الراتب',
+        addedBy: fund.member || 'أنا',
+        createdAt: new Date().toISOString()
+      });
+      fund.lastSalaryCycleKey = range.cycleKey;
+      saveState();
+      if (banner) banner.classList.add('hidden');
+      showToast(`تم تجديد الدورة وإضافة الراتب (${formatIQD(fund.salaryAmount)}) ✓`);
+    } else if (banner) {
+      document.getElementById('paydayBannerText').textContent = `💰 دخلنا دورة راتب جديدة (${range.cycleKey}) — الراتب: ${formatIQD(fund.salaryAmount)}`;
+      banner.classList.remove('hidden');
+    }
+  } else if (banner) {
+    banner.classList.add('hidden');
+  }
+}
+
+window.claimCycleSalary = function () {
+  const fund = getActiveFund();
+  if (!fund.payday || !fund.salaryAmount) return;
+  const range = getPaydayCycleRange(fund.payday);
+  appState.transactions.unshift({
+    id: 'tx_sal_' + Date.now(),
+    fundId: fund.id,
+    type: 'income',
+    amount: fund.salaryAmount,
+    paidAmount: 0,
+    desc: `راتب الدورة (${range.cycleKey})`,
+    category: 'دخل وراتب',
+    person: '',
+    tags: ['#راتب'],
+    note: '',
+    addedBy: fund.member || 'أنا',
+    createdAt: new Date().toISOString()
+  });
+  fund.lastSalaryCycleKey = range.cycleKey;
+  saveState();
+  window.renderAll();
+  showToast('تم تسجيل راتب الدورة الجديدة ✓');
+};
+
+window.dismissStorageNotice = function () {
+  try { localStorage.setItem('atlas_notice_seen_v1', '1'); } catch {}
+  window.closeModal('storageNoticeModal');
+};
+
 function renderBudgetBar(fund, list) {
   const label = document.getElementById('budgetLabel');
   const track = document.getElementById('budgetTrack');
@@ -811,16 +934,19 @@ function renderBudgetBar(fund, list) {
     return;
   }
   const now = new Date();
+  const range = fund.payday > 0 ? getPaydayCycleRange(fund.payday, now) : null;
   const monthExp = list
     .filter((t) => {
       if (t.type !== 'expense') return false;
       const d = new Date(t.createdAt);
+      if (range) return d.getTime() >= range.startMs && d.getTime() < range.endMs;
       return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
     })
     .reduce((s, t) => s + t.amount, 0);
 
   const pct = Math.min(100, Math.round((monthExp / fund.budget) * 100));
-  label.textContent = `صرف هذا الشهر: ${formatIQD(monthExp)} من ${formatIQD(fund.budget)} (${pct}%)`;
+  const periodTxt = range ? 'صرف هذه الدورة' : 'صرف هذا الشهر';
+  label.textContent = `${periodTxt}: ${formatIQD(monthExp)} من ${formatIQD(fund.budget)} (${pct}%)`;
   track.classList.remove('hidden');
   fill.style.width = `${pct}%`;
   fill.classList.remove('warn', 'over');
@@ -831,6 +957,7 @@ function renderBudgetBar(fund, list) {
 window.renderAll = function () {
   renderFundSelector();
   renderQuickPins();
+  checkPaydayCycle();
   const fund = getActiveFund();
   const sum = computeFundSummary(fund.id);
   document.getElementById('fundSubtitle').textContent = `رصيد "${fund.name}"`;
@@ -1072,6 +1199,12 @@ window.shareGeneratedStatement = async function () {
 
 populateCategorySelects();
 window.renderAll();
+
+try {
+  if (!localStorage.getItem('atlas_notice_seen_v1')) {
+    window.openModal('storageNoticeModal');
+  }
+} catch {}
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {

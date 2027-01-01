@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=4" />
+  <link rel="stylesheet" href="./styles.css?v=5" />
 </head>
 <body>
   <div class="container">
@@ -44,10 +44,17 @@
           <div class="balance-amount" id="balanceDisplay">0 د.ع</div>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="glass-pill" onclick="openPaydayModal()" title="ضبط موعد استلام الراتب">🗓️ <span id="paydayChipText">موعد الراتب</span></button>
           <button class="glass-pill" onclick="openShareStatementImage()" title="توليد صورة بكل المصاريف">📸 صورة المصاريف</button>
           <button class="glass-pill" onclick="copyWhatsAppSummary()" title="نسخ ملخص جاهز للواتساب">💬 ملخص واتساب</button>
           <button class="glass-pill" onclick="openBalanceMatch()">⚖️ مطابقة الرصيد</button>
         </div>
+      </div>
+
+      <!-- Payday Prompt Banner (when due) -->
+      <div class="payday-banner hidden" id="paydayBanner">
+        <span id="paydayBannerText">💰 حان موعد استلام الراتب للدورة الجديدة!</span>
+        <button class="primary-btn" style="padding:6px 14px; font-size:0.8rem;" onclick="claimCycleSalary()">+ تسجيل الراتب الآن</button>
       </div>
 
       <!-- Monthly Budget Progress -->
@@ -290,8 +297,44 @@
     </div>
   </div>
 
+  <!-- Payday Cycle Modal -->
+  <div class="modal hidden" id="paydayModal" onclick="if(event.target===this) closeModal('paydayModal')">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>🗓️ ضبط موعد استلام الراتب</h3>
+        <button class="icon-btn" onclick="closeModal('paydayModal')">✕</button>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <label class="label-muted">يوم استلام الراتب بالشهر (1 إلى 28):</label>
+        <input id="paydayDayInput" type="number" min="0" max="28" class="field-input" placeholder="مثال: 25 (أو 0 للإلغاء)" />
+        <label class="label-muted">مبلغ الراتب الافتراضي (د.ع):</label>
+        <input id="paydaySalaryInput" type="number" min="0" step="any" class="field-input" placeholder="مثال: 1000000" />
+        <label class="toggle-inline">
+          <input type="checkbox" id="paydayAutoAdd" />
+          <span>إضافة الراتب وتجديد الدورة تلقائياً عند حلول الموعد</span>
+        </label>
+        <p style="font-size:0.78rem; color:var(--muted); line-height:1.6;">تُحسب الميزانية الشهرية ودورة الدخل من يوم الراتب إلى يوم الراتب القادم، مع بقاء معاملاتك القديمة محفوظة في السجل.</p>
+        <button class="primary-btn" onclick="savePaydaySettings()">حفظ إعدادات الراتب</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- First-Visit Storage Notice Modal -->
+  <div class="modal hidden" id="storageNoticeModal">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>📌 تنبيه مهم حول حفظ بياناتك</h3>
+      </div>
+      <p style="font-size:0.9rem; line-height:1.85; color:var(--text); margin-bottom:14px;">
+        بياناتك ومعاملاتك تُحفظ محلياً داخل متصفحك بأمان حتى بعد إغلاق الموقع.<br><br>
+        <strong>لضمان عدم ضياعها:</strong> يُفضّل فتح الموقع في متصفحك الأساسي (<strong>Chrome</strong> أو <strong>Safari</strong>) وإضافته للشاشة الرئيسية، وتجنّب الاعتماد على متصفح التطبيقات الداخلي (مثل إنستغرام). يمكنك أيضاً حفظ نسخة احتياطية JSON من تبويب <strong>الصناديق والمشاركة</strong>.
+      </p>
+      <button class="primary-btn" style="width:100%;" onclick="dismissStorageNotice()">فهمت، ابدأ الاستخدام ✓</button>
+    </div>
+  </div>
+
   <canvas id="statementCanvas" style="display:none;"></canvas>
   <div class="toast" id="toast">تم الحفظ ✓</div>
-  <script src="./app.js?v=4"></script>
+  <script src="./app.js?v=5"></script>
 </body>
 </html>

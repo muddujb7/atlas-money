@@ -354,7 +354,13 @@ function speakArabic(text) {
   try {
     if (typeof window === 'undefined' || !window.speechSynthesis) return;
     window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
+    const cleanText = String(text ?? '')
+      .replace(/د\.?\s*ع/g, '')
+      .replace(/[✓🔗📸⚙️📊📋🤝💼☀️🌙💡🗓️]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!cleanText) return;
+    const utter = new SpeechSynthesisUtterance(cleanText);
     utter.lang = 'ar-IQ';
     utter.rate = 1.05;
     window.speechSynthesis.speak(utter);

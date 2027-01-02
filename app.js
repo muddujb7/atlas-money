@@ -729,7 +729,7 @@ function parseBankNotification(rawText) {
   }
 
   const category = suggestCategory(desc, type);
-  return { type, amount, desc, category, person: '' };
+  return { type, amount, desc, category, person: '', method: 'card' };
 }
 
 function parseSmartSentence(rawText) {
@@ -744,6 +744,7 @@ function parseSmartSentence(rawText) {
   else if (/قرضت|داينت|سلفت|ادينت\s+ل/.test(norm)) type = 'lent';
   else if (/راتب|استلمت|اجاني|دخل|الدخل|الوارد|وارد|مكافاه|ارباح|حواله|قبضت|كسبت|بعت|salary|income/.test(norm)) type = 'income';
 
+  const method = /(?:بالبطاقه|بطاقه|بالماستر|ماستر\s*كارد|بالفيزا|فيزا\s*كارد|سوبر\s*كي|زين\s*كاش|كي\s*كارد)/.test(norm) ? 'card' : 'cash';
   const amount = extractAmountFromText(norm);
 
   let person = '';
@@ -757,6 +758,7 @@ function parseSmartSentence(rawText) {
   const amountWords = Object.keys(WORD_NUMS).map((w) => `ب?${w}`).join('|');
   let desc = norm
     .replace(/\d+(?:[.,]\d+)?\s*(?:الف|الاف|مليون|دينار|د\.ع|k)?/gi, '')
+    .replace(/(?:^|\s)(?:بالبطاقه|بالماستر|ماستر\s*كارد|بالفيزا)(?=\s|$)/gi, ' ')
     .replace(/(?:^|\s)(?:و\s*)?(?:الا|اله|إلا)\s*ربع(?=\s|$)/gi, ' ')
     .replace(/(?:^|\s)(?:و\s*)?ب?(?:ثلاث|ثلاثه|ثلث|تلث|تلت|تلاث)\s*(?:ارباع|اربع)(?=\s|$)/gi, ' ')
     .replace(/(?:^|\s)(?:والله|يعني|تقريبا|اكلك|اكولك|اسمع|سجل\s*يمك|يمك|حبيبي|اليوم|هسه|قبل\s*شويه|عيني|فدوه|بربك|زين|خوش|على|يم|من|الى|في)(?=\s|$)/gi, ' ')
@@ -767,7 +769,7 @@ function parseSmartSentence(rawText) {
   if (!desc) desc = type === 'income' ? 'دخل' : (type === 'expense' ? 'مصروف' : (person ? `دين (${person})` : 'دين'));
 
   const category = suggestCategory(desc, type);
-  return { type, amount, desc, category, person };
+  return { type, amount, desc, category, person, method };
 }
 
 // --- VOICE FEEDBACK (TTS) & GENTLE CONFIRMATION CHIME ---
@@ -1797,8 +1799,62 @@ window.toggleVoiceInput = function () {
   });
 })();
 
+// --- CASH VS CARD METHOD & DUPLICATE GUARD ---
+let revMethod = 'cash';
+let pendingDuplicateAction = null;
+
+function setRevMethod(method = 'cash') {
+  revMethod = method === 'card' ? 'card' : 'cash';
+  const btn = document.getElementById('revMethodBtn');
+  if (btn) {
+    btn.textContent = revMethod === 'card' ? 'بطاقة' : 'كاش';
+    btn.classList.toggle('card-active', revMethod === 'card');
+  }
+}
+
+window.toggleRevMethod = function () {
+  setRevMethod(revMethod === 'cash' ? 'card' : 'cash');
+  triggerHaptic(8);
+};
+
+function findRecentDuplicateTx(fundId, type, amount, desc) {
+  const nowMs = Date.now();
+  const normDesc = normalizeArabic(String(desc || '')).toLowerCase().trim();
+  const amt = Number(amount) || 0;
+  return (appState.transactions || []).find((t) => {
+    if (!t || t.fundId !== fundId || t.type !== type) return false;
+    if (Math.abs((Number(t.amount) || 0) - amt) > 0.01) return false;
+    const ageMs = nowMs - new Date(t.createdAt || 0).getTime();
+    if (ageMs < 0 || ageMs > 120000) return false;
+    const tDesc = normalizeArabic(String(t.desc || '')).toLowerCase().trim();
+    return tDesc === normDesc || normDesc === 'معامله' || tDesc === 'معامله';
+  }) || null;
+}
+
+function promptDuplicateGuard(dupTx, onConfirm) {
+  pendingDuplicateAction = typeof onConfirm === 'function' ? onConfirm : null;
+  const txt = document.getElementById('dupConfirmText');
+  if (txt) {
+    txt.textContent = `سجّلت "${dupTx.desc}" بمبلغ ${formatIQD(dupTx.amount)} قبل قليل — تحب تسجلها مرة ثانية؟`;
+  }
+  window.openModal('dupConfirmModal');
+}
+
+window.confirmDuplicateSave = function () {
+  const fn = pendingDuplicateAction;
+  pendingDuplicateAction = null;
+  window.closeModal('dupConfirmModal');
+  if (typeof fn === 'function') fn();
+};
+
+window.cancelDuplicateSave = function () {
+  pendingDuplicateAction = null;
+  window.closeModal('dupConfirmModal');
+  showToast('تم إلغاء التكرار');
+};
+
 // --- INSTANT 1-STEP SAVE (SUPPORTS MULTIPLE ITEMS IN ONE SENTENCE) ---
-window.instantSmartSave = function (fromVoice = false) {
+window.instantSmartSave = function (fromVoice = false, skipDupCheck = false) {
   const inputEl = document.getElementById('smartTextInput');
   const raw = inputEl.value.trim();
   if (!raw) {
@@ -1816,6 +1872,15 @@ window.instantSmartSave = function (fromVoice = false) {
   }
 
   const fund = getActiveFund();
+  if (!skipDupCheck && parsedItems.length === 1) {
+    const p0 = parsedItems[0];
+    const dup = findRecentDuplicateTx(fund.id, p0.type, p0.amount, p0.desc);
+    if (dup) {
+      promptDuplicateGuard(dup, () => window.instantSmartSave(fromVoice, true));
+      return;
+    }
+  }
+
   const nowIso = new Date().toISOString();
   const createdIds = [];
   for (let i = parsedItems.length - 1; i >= 0; i--) {
@@ -1830,6 +1895,7 @@ window.instantSmartSave = function (fromVoice = false) {
       paidAmount: 0,
       desc: p.desc,
       category: p.category,
+      method: p.method || 'cash',
       person: p.person || '',
       tags: [],
       note: '',
@@ -1993,6 +2059,7 @@ window.parseAndReview = function () {
   document.getElementById('revTags').value = '';
   document.getElementById('revNote').value = '';
   document.getElementById('revPinQuick').checked = false;
+  setRevMethod(parsed.method || 'cash');
   window.toggleReviewExtras(false);
   window.clearReceiptDraft();
   window.toggleReviewPerson();
@@ -2621,6 +2688,7 @@ window.openManualEntry = function () {
   document.getElementById('revTags').value = '';
   document.getElementById('revNote').value = '';
   document.getElementById('revPinQuick').checked = false;
+  setRevMethod('cash');
   window.toggleReviewExtras(false);
   window.clearReceiptDraft();
   window.toggleReviewPerson();
@@ -2651,6 +2719,7 @@ window.editTx = function (id) {
   document.getElementById('revTags').value = (tx.tags || []).join(' ');
   document.getElementById('revNote').value = tx.note || '';
   document.getElementById('revPinQuick').checked = false;
+  setRevMethod(tx.method || 'cash');
   window.toggleReviewExtras(Boolean((tx.tags && tx.tags.length) || tx.note));
   setReceiptDraftPreview(tx.receiptImg || '');
   window.toggleReviewPerson();
@@ -2666,13 +2735,14 @@ window.closeReviewBox = function () {
   syncFloatingMicVisibility();
 };
 
-window.saveReviewedEntry = function () {
+window.saveReviewedEntry = function (skipDupCheck = false) {
   const fund = getActiveFund();
   const editId = document.getElementById('revEditId').value;
   const type = document.getElementById('revType').value;
   const amount = evaluateAmountInput(document.getElementById('revAmount').value);
   const desc = document.getElementById('revDesc').value.trim() || 'معاملة';
   const category = document.getElementById('revCat').value;
+  const method = revMethod || 'cash';
   const person = document.getElementById('revPerson').value.trim();
   const tagsRaw = document.getElementById('revTags').value.trim();
   const tags = tagsRaw ? tagsRaw.split(/\s+/).map((t) => (t.startsWith('#') ? t : `#${t}`)) : [];
@@ -2683,6 +2753,14 @@ window.saveReviewedEntry = function () {
   if (!amount || amount <= 0) {
     showToast('أدخل مبلغاً صحيحاً');
     return;
+  }
+
+  if (!editId && !skipDupCheck) {
+    const dup = findRecentDuplicateTx(fund.id, type, amount, desc);
+    if (dup) {
+      promptDuplicateGuard(dup, () => window.saveReviewedEntry(true));
+      return;
+    }
   }
 
   let undoFn = null;
@@ -2696,7 +2774,7 @@ window.saveReviewedEntry = function () {
         if (!appState.voiceDict) appState.voiceDict = {};
         appState.voiceDict[oldKey] = desc;
       }
-      Object.assign(existing, { type, amount, desc, category, person, tags, note, receiptImg });
+      Object.assign(existing, { type, amount, desc, category, method, person, tags, note, receiptImg });
       undoFn = () => {
         const cur = appState.transactions.find((t) => t.id === editId);
         if (cur) Object.assign(cur, prevSnap);
@@ -2715,6 +2793,7 @@ window.saveReviewedEntry = function () {
       paidAmount: 0,
       desc,
       category,
+      method,
       person,
       tags,
       note,
@@ -2743,7 +2822,7 @@ window.saveReviewedEntry = function () {
 
   if (pinQuick) {
     if (!appState.quickPins.some((q) => q.desc === desc && q.amount === amount)) {
-      appState.quickPins.push({ id: 'qp_' + Date.now(), type, amount, desc, category });
+      appState.quickPins.push({ id: 'qp_' + Date.now(), type, amount, desc, category, method });
     }
   }
 
@@ -2797,10 +2876,17 @@ window.repeatTx = function (id) {
 };
 
 // --- QUICK RECURRING PINS ---
-window.triggerQuickPin = function (id) {
+window.triggerQuickPin = function (id, skipDupCheck = false) {
   const qp = appState.quickPins.find((q) => q.id === id);
   if (!qp) return;
   const fund = getActiveFund();
+  if (!skipDupCheck) {
+    const dup = findRecentDuplicateTx(fund.id, qp.type, qp.amount, qp.desc);
+    if (dup) {
+      promptDuplicateGuard(dup, () => window.triggerQuickPin(id, true));
+      return;
+    }
+  }
   const newId = 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5);
   appState.transactions.unshift({
     id: newId,
@@ -2810,6 +2896,7 @@ window.triggerQuickPin = function (id) {
     paidAmount: 0,
     desc: qp.desc,
     category: qp.category,
+    method: qp.method || 'cash',
     person: '',
     tags: ['#متكرر'],
     note: '',
@@ -3081,8 +3168,15 @@ window.convertNoteToTx = function (id) {
   document.getElementById('reviewBox').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 };
 
-window.triggerAutoQuick = function (desc, amount, category) {
+window.triggerAutoQuick = function (desc, amount, category, skipDupCheck = false) {
   const fund = getActiveFund();
+  if (!skipDupCheck) {
+    const dup = findRecentDuplicateTx(fund.id, 'expense', amount, desc);
+    if (dup) {
+      promptDuplicateGuard(dup, () => window.triggerAutoQuick(desc, amount, category, true));
+      return;
+    }
+  }
   const newId = 'tx_auto_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5);
   appState.transactions.unshift({
     id: newId,
@@ -3092,6 +3186,7 @@ window.triggerAutoQuick = function (desc, amount, category) {
     paidAmount: 0,
     desc,
     category: category || suggestCategory(desc, 'expense'),
+    method: 'cash',
     person: '',
     tags: [],
     note: '',
@@ -3251,14 +3346,26 @@ window.confirmDebtPayment = function () {
 function computeFundSummary(fundId) {
   const list = appState.transactions.filter((t) => t.fundId === fundId);
   let income = 0, expense = 0, lent = 0, borrowed = 0;
+  let cashBalance = 0, cardBalance = 0, hasCardActivity = false;
   for (const t of list) {
-    if (t.type === 'income') income += t.amount;
-    else if (t.type === 'expense') expense += t.amount;
-    else if (t.type === 'lent') lent += Math.max(0, t.amount - (t.paidAmount || 0));
-    else if (t.type === 'borrowed') borrowed += Math.max(0, t.amount - (t.paidAmount || 0));
+    const isCard = t.method === 'card';
+    if (isCard) hasCardActivity = true;
+    if (t.type === 'income') {
+      income += t.amount;
+      if (isCard) cardBalance += t.amount;
+      else cashBalance += t.amount;
+    } else if (t.type === 'expense') {
+      expense += t.amount;
+      if (isCard) cardBalance -= t.amount;
+      else cashBalance -= t.amount;
+    } else if (t.type === 'lent') {
+      lent += Math.max(0, t.amount - (t.paidAmount || 0));
+    } else if (t.type === 'borrowed') {
+      borrowed += Math.max(0, t.amount - (t.paidAmount || 0));
+    }
   }
   const balance = income - expense;
-  return { income, expense, lent, borrowed, balance, list };
+  return { income, expense, lent, borrowed, balance, cashBalance, cardBalance, hasCardActivity, list };
 }
 
 let editingStatType = 'income';
@@ -3626,8 +3733,17 @@ window.renderTransactions = function () {
       }
     }
     if (query) {
+      const amtFilter = parseAmountSearchQuery(query);
       const hay = `${t.desc} ${t.category} ${t.person || ''} ${(t.tags || []).join(' ')} ${t.note || ''}`.toLowerCase();
-      if (!hay.includes(query)) return false;
+      if (amtFilter) {
+        if (amtFilter.exact) {
+          if (!amtFilter.test(t.amount) && !hay.includes(query)) return false;
+        } else if (!amtFilter.test(t.amount)) {
+          return false;
+        }
+      } else if (!hay.includes(query)) {
+        return false;
+      }
     }
     return true;
   });
@@ -3782,6 +3898,7 @@ window.renderTransactions = function () {
               <h4>${escapeHtml(t.desc)} ${t.person ? `· <small style="color:var(--accent)">(${escapeHtml(t.person)})</small>` : ''}</h4>
               <div class="tx-meta">
                 <span>${escapeHtml(dtCompact)}</span>
+                ${t.method === 'card' ? '<span class="method-mini-tag">بطاقة</span>' : ''}
                 ${tagsHtml}
               </div>
               ${t.note ? `<div style="font-size:0.76rem; color:var(--muted); margin-top:3px;">${escapeHtml(t.note)}</div>` : ''}
@@ -3792,7 +3909,7 @@ window.renderTransactions = function () {
           </div>
         </div>
         <div class="tx-expanded-meta">
-          <span>${escapeHtml(typeLabel[t.type] || '')} · ${escapeHtml(t.category)} · ${escapeHtml(dtFull)}</span>
+          <span>${escapeHtml(typeLabel[t.type] || '')} · ${escapeHtml(t.category)} · ${t.method === 'card' ? 'بطاقة' : 'كاش'} · ${escapeHtml(dtFull)}</span>
         </div>
         <div class="tx-actions">
           ${t.receiptImg ? `<button class="icon-btn" style="padding:5px 12px; font-size:0.76rem; color:var(--accent);" onclick="viewTxReceipt('${escapeHtml(t.id)}')">عرض الوصل</button>` : ''}
@@ -4992,6 +5109,114 @@ function renderCommitmentsRadar() {
   `;
 }
 
+function normalizeDigitsForSearch(str) {
+  return String(str || '')
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/,/g, '')
+    .trim();
+}
+
+function parseSearchAmountValue(token) {
+  const s = normalizeDigitsForSearch(token).toLowerCase();
+  const m = s.match(/^(\d+(?:\.\d+)?)\s*(k|الف|ألف|مليون)?$/i);
+  if (!m) return null;
+  let num = parseFloat(m[1]);
+  if (!Number.isFinite(num)) return null;
+  const unit = m[2] || '';
+  if (unit === 'k' || unit === 'الف' || unit === 'ألف') num *= 1000;
+  else if (unit === 'مليون') num *= 1000000;
+  return Math.round(num);
+}
+
+function parseAmountSearchQuery(rawQuery) {
+  const q = normalizeDigitsForSearch(rawQuery).toLowerCase();
+  if (!q) return null;
+
+  const rangeMatch = q.match(/^(?:من\s+)?(\d+(?:\.\d+)?\s*(?:k|الف|ألف|مليون)?)\s*(?:-|–|—|الى|إلى)\s*(\d+(?:\.\d+)?\s*(?:k|الف|ألف|مليون)?)$/i);
+  if (rangeMatch) {
+    const a = parseSearchAmountValue(rangeMatch[1]);
+    const b = parseSearchAmountValue(rangeMatch[2]);
+    if (a !== null && b !== null) {
+      const min = Math.min(a, b);
+      const max = Math.max(a, b);
+      return { exact: false, test: (amt) => amt >= min && amt <= max };
+    }
+  }
+
+  const opMatch = q.match(/^(>=|<=|>|<|فوق|اكثر\s+من|أكثر\s+من|اقل\s+من|أقل\s+من|تحت)\s*(\d+(?:\.\d+)?\s*(?:k|الف|ألف|مليون)?)$/i);
+  if (opMatch) {
+    const op = opMatch[1].replace(/\s+/g, ' ');
+    const val = parseSearchAmountValue(opMatch[2]);
+    if (val !== null) {
+      if (op === '>=') return { exact: false, test: (amt) => amt >= val };
+      if (op === '<=') return { exact: false, test: (amt) => amt <= val };
+      if (op === '>' || op === 'فوق' || op === 'اكثر من' || op === 'أكثر من') return { exact: false, test: (amt) => amt > val };
+      if (op === '<' || op === 'اقل من' || op === 'أقل من' || op === 'تحت') return { exact: false, test: (amt) => amt < val };
+    }
+  }
+
+  const exactVal = parseSearchAmountValue(q);
+  if (exactVal !== null) {
+    return { exact: true, test: (amt) => amt === exactVal };
+  }
+
+  return null;
+}
+
+function getNightDismissKey() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+window.renderNightReminder = function (hourOverride) {
+  const strip = document.getElementById('nightReminderStrip');
+  if (!strip) return;
+  const setStripVisible = (show) => {
+    strip.hidden = !show;
+    strip.classList.toggle('hidden', !show);
+  };
+  const hour = typeof hourOverride === 'number' ? hourOverride : new Date().getHours();
+  if (hour < 21) {
+    setStripVisible(false);
+    return;
+  }
+  try {
+    if (localStorage.getItem('mahfaztak_night_dismissed') === getNightDismissKey()) {
+      setStripVisible(false);
+      return;
+    }
+  } catch {}
+  const fund = getActiveFund();
+  const sum = computeFundSummary(fund.id);
+  const todayStr = new Date().toDateString();
+  const todayCount = sum.list.filter((t) => new Date(t.createdAt).toDateString() === todayStr).length;
+  setStripVisible(todayCount === 0);
+};
+
+window.dismissNightReminder = function () {
+  try {
+    localStorage.setItem('mahfaztak_night_dismissed', getNightDismissKey());
+  } catch {}
+  const strip = document.getElementById('nightReminderStrip');
+  if (strip) {
+    strip.hidden = true;
+    strip.classList.add('hidden');
+  }
+};
+
+window.startVoiceFromNightReminder = function () {
+  window.dismissNightReminder();
+  if (typeof window.toggleVoiceListening === 'function') {
+    window.toggleVoiceListening();
+  } else if (typeof window.toggleMic === 'function') {
+    window.toggleMic();
+  } else {
+    const btn = document.getElementById('micBtn') || document.getElementById('voiceBtn') || document.getElementById('floatingMicBtn');
+    if (btn) btn.click();
+  }
+};
+
 window.renderAll = function () {
   populateCategorySelects();
   renderFundSelector();
@@ -5022,6 +5247,20 @@ window.renderAll = function () {
     .reduce((s, t) => s + t.amount, 0);
   const todaySpentEl = document.getElementById('todaySpentPulse');
   if (todaySpentEl) todaySpentEl.textContent = formatIQD(todaySpent);
+
+  const ccStrip = document.getElementById('cashCardSplitStrip');
+  if (ccStrip) {
+    if (sum.hasCardActivity) {
+      ccStrip.hidden = false;
+      ccStrip.classList.remove('hidden');
+      ccStrip.innerHTML = `<span>كاش: <strong>${formatIQD(sum.cashBalance)}</strong></span><span class="cash-card-dot">·</span><span>بطاقة: <strong>${formatIQD(sum.cardBalance)}</strong></span>`;
+    } else {
+      ccStrip.hidden = true;
+      ccStrip.classList.add('hidden');
+      ccStrip.innerHTML = '';
+    }
+  }
+  renderNightReminder();
 
   const todayLimitEl = document.getElementById('todayLimitPulse');
   const dailyEl = document.getElementById('dailyAllowanceText');

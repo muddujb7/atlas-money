@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=73" />
+  <link rel="stylesheet" href="./styles.css?v=74" />
 </head>
 <body>
   <div class="container">
@@ -76,6 +76,7 @@
         <span class="pulse-sep">·</span>
         <span id="todayLimitPulse">المتاح لليوم: <strong>—</strong></span>
       </div>
+      <div class="cash-card-strip hidden" id="cashCardSplitStrip"></div>
 
       <!-- Payday Prompt Banner (never auto-resets without confirmation) -->
       <div class="payday-banner hidden" id="paydayBanner">
@@ -160,6 +161,15 @@
       </div>
       <div class="price-memory-hint hidden" id="priceMemoryHint"></div>
 
+      <!-- Night Reminder Strip (shown after 9 PM if 0 transactions today) -->
+      <div class="night-reminder-strip hidden" id="nightReminderStrip">
+        <span>ما سجلت شي اليوم — نسيت مصروف اليوم؟</span>
+        <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+          <button type="button" class="icon-btn" style="padding:3px 9px; font-size:0.74rem; color:var(--accent);" onclick="startVoiceFromNightReminder()">تكلّم</button>
+          <button type="button" class="icon-btn" style="padding:3px 7px; font-size:0.72rem;" onclick="dismissNightReminder()" title="إخفاء اليوم">✕</button>
+        </div>
+      </div>
+
       <!-- Quick Recurring Templates & Time-Aware Shortcuts -->
       <div class="quick-pins-row" id="quickPinsRow"></div>
 
@@ -180,7 +190,7 @@
         <!-- Transactions Tab -->
         <section id="tab-tx">
           <div class="tx-search-bar">
-            <input id="txSearch" type="search" class="field-input" placeholder="ابحث بالوصف أو #التاغ..." oninput="renderTransactions()" />
+            <input id="txSearch" type="search" class="field-input" placeholder="ابحث بالوصف، #التاغ، أو المبلغ (> 50000)..." oninput="renderTransactions()" />
             <button type="button" id="txFilterToggleBtn" class="icon-btn tx-filter-toggle" onclick="toggleTxFilters()" title="خيارات الفلترة">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
               <span>فلتر</span>
@@ -767,14 +777,30 @@
       <span id="revReceiptOcrStatus" class="hidden" style="display:block; margin-top:6px; font-size:0.74rem; color:var(--muted);"></span>
       <div id="revReceiptOcrCandidates" class="quick-amounts-row hidden" style="margin-top:6px;"></div>
       <div class="review-actions" style="justify-content:space-between; align-items:center; gap:6px; margin-top:10px;">
-        <div style="display:flex; align-items:center; gap:6px;">
-          <label class="icon-btn" style="cursor:pointer; padding:6px 10px; font-size:0.76rem;">
+        <div style="display:flex; align-items:center; gap:5px;">
+          <button type="button" id="revMethodBtn" class="icon-btn" style="padding:6px 9px; font-size:0.74rem;" onclick="toggleRevMethod()" title="تبديل وسيلة الدفع (كاش / بطاقة)">كاش</button>
+          <label class="icon-btn" style="cursor:pointer; padding:6px 9px; font-size:0.74rem;">
             وصل
             <input id="revReceiptInput" type="file" accept="image/*" style="display:none;" onchange="handleReceiptSelect(event)" />
           </label>
-          <button type="button" id="revExtrasToggleBtn" class="icon-btn" style="padding:6px 10px; font-size:0.76rem;" onclick="toggleReviewExtras()">تفاصيل ▾</button>
+          <button type="button" id="revExtrasToggleBtn" class="icon-btn" style="padding:6px 9px; font-size:0.74rem;" onclick="toggleReviewExtras()">تفاصيل ▾</button>
         </div>
         <button class="primary-btn" style="padding:8px 18px;" onclick="saveReviewedEntry()">حفظ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Duplicate Transaction Confirmation Modal -->
+  <div class="modal hidden" id="dupConfirmModal" onclick="if(event.target===this) cancelDuplicateSave()">
+    <div class="modal-box" style="max-width:390px;">
+      <div class="modal-head">
+        <h3>تنبيه معاملة مكررة</h3>
+        <button class="icon-btn" onclick="cancelDuplicateSave()">✕</button>
+      </div>
+      <p id="dupConfirmText" style="font-size:0.86rem; line-height:1.7; color:var(--text); margin-bottom:14px;"></p>
+      <div style="display:flex; gap:8px;">
+        <button class="primary-btn" style="flex:1;" onclick="confirmDuplicateSave()">نعم، احفظها</button>
+        <button class="icon-btn" style="flex:1; justify-content:center;" onclick="cancelDuplicateSave()">إلغاء</button>
       </div>
     </div>
   </div>
@@ -808,7 +834,7 @@
 
   <canvas id="statementCanvas" style="display:none;"></canvas>
   <div class="toast" id="toast">تم الحفظ</div>
-  <script type="module" src="./firebase-cloud.js?v=73"></script>
-  <script src="./app.js?v=73"></script>
+  <script type="module" src="./firebase-cloud.js?v=74"></script>
+  <script src="./app.js?v=74"></script>
 </body>
 </html>

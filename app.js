@@ -162,7 +162,9 @@ window.__applyCloudState = function (data, mergeLocal = false) {
       bills: Array.isArray(data.bills) ? data.bills : [],
       installments: Array.isArray(data.installments) ? data.installments : [],
       notes: Array.isArray(data.notes) ? data.notes : [],
-      customCategories: Array.isArray(data.customCategories) ? data.customCategories : [],
+      customCategories: Array.isArray(data.customCategories)
+        ? data.customCategories
+        : (Array.isArray(localSnap.customCategories) ? localSnap.customCategories : []),
       voiceDict: (data.voiceDict && typeof data.voiceDict === 'object') ? data.voiceDict : {},
       catMemory: (data.catMemory && typeof data.catMemory === 'object') ? data.catMemory : {}
     };
@@ -408,7 +410,12 @@ function getActiveFund() {
 
 function formatIQD(num) {
   const val = Number(num) || 0;
-  return `${val.toLocaleString('en-US', { maximumFractionDigits: 2 })} د.ع`;
+  return `\u2066${val.toLocaleString('en-US', { maximumFractionDigits: 2 })}\u2069 د.ع`;
+}
+
+function formatSignedIQD(sign, num) {
+  const val = Number(num) || 0;
+  return `\u2066${sign || ''}${val.toLocaleString('en-US', { maximumFractionDigits: 2 })}\u2069 د.ع`;
 }
 
 // --- IRAQI & ARABIC SMART VOICE/TEXT PARSER (IQD) ---
@@ -445,6 +452,9 @@ const TYPO_MAP = {
   // الأرقام والعملة
   'الق': 'الف', 'اللف': 'الف', 'يلف': 'الف', 'الاق': 'الاف', 'اللاف': 'الاف',
   'الفن': 'الفين', 'مليوم': 'مليون', 'ملوين': 'مليون', 'مليوت': 'مليون',
+  'تلتالاف': 'ثلاثه الاف', 'ثلاثتالاف': 'ثلاثه الاف', 'اربعتالاف': 'اربعه الاف',
+  'خمستالاف': 'خمسه الاف', 'ستالاف': 'سته الاف', 'سبعتالاف': 'سبعه الاف',
+  'ثمنتالاف': 'ثمانيه الاف', 'تسعتالاف': 'تسعه الاف', 'عشرتالاف': 'عشره الاف',
   'حمسه': 'خمسه', 'حمسميه': 'خمسميه', 'خمسميت': 'خمسميه',
   'ميتن': 'ميتين', 'ميئتين': 'ميتين', 'نص': 'نص', 'ونص': 'ونص',
   // أوامر وأسئلة صوتية
@@ -610,13 +620,17 @@ function extractAmountFromText(raw) {
   const frac = parseIraqiFraction(norm);
   const baseNorm = frac.cleaned;
 
-  if (/مليون\s+ونص/.test(norm)) return 1500000;
-  if (/نص\s+مليون/.test(norm)) return 500000;
-  if (/ربع\s+مليون/.test(norm)) return 250000;
+  if (/مليون\s*(?:و\s*)?(?:ثلاث|ثلاثه|ثلث|تلث|تلت|تلاث)\s*(?:ارباع|اربع)/.test(norm)) return 1750000;
+  if (/(?:ثلاث|ثلاثه|ثلث|تلث|تلت|تلاث)\s*(?:ارباع|اربع)\s*(?:ال)?مليون/.test(norm)) return 750000;
+  if (/(?:ال)?مليون\s*(?:الا|اله|إلا)\s*ربع/.test(norm)) return 750000;
+  if (/(?:ال)?مليون\s*(?:و\s*)?نص(?:ف)?/.test(norm)) return 1500000;
+  if (/(?:ال)?مليون\s*(?:و\s*)?ربع/.test(norm)) return 1250000;
+  if (/نص(?:ف)?\s*(?:ال)?مليون/.test(norm)) return 500000;
+  if (/ربع\s*(?:ال)?مليون/.test(norm)) return 250000;
   if (/مليون/.test(baseNorm)) {
-    const mDigit = baseNorm.match(/(\d+(?:\.\d+)?)\s*مليون/);
+    const mDigit = baseNorm.match(/(\d+(?:\.\d+)?)\s*(?:ال)?مليون/);
     if (mDigit) return Number(mDigit[1]) * 1000000;
-    return 1000000;
+    return applyIraqiFraction(1000000, frac);
   }
 
   const numK = baseNorm.match(/(\d+(?:[.,]\d+)?)\s*(?:الف|الاف|الوف|الفا|الفه|k)(?=$|[\s.,،!؟])/);
@@ -718,7 +732,7 @@ function parseBankNotification(rawText) {
   if (!amount) return null;
 
   let desc = '';
-  const merchantMatch = s.match(/(?:لدي|لدى|في|من|الى|إلى|at|to|from)\s+([^\n،,.]+?)(?=\s+(?:بمبلغ|بتاريخ|الرصيد|المتبقي|رقم|balance|on|at|$)|[\n،,.]|$)/i);
+  const merchantMatch = String(rawText || '').trim().match(/(?:لدي|لدى|في|من|الى|إلى|at|to|from)\s+([^\n،,.]+?)(?=\s+(?:بمبلغ|بتاريخ|الرصيد|المتبقي|رقم|balance|on|at|$)|[\n،,.]|$)/i);
   if (merchantMatch && merchantMatch[1]) {
     desc = merchantMatch[1].trim();
   }
@@ -729,7 +743,51 @@ function parseBankNotification(rawText) {
   }
 
   const category = suggestCategory(desc, type);
-  return { type, amount, desc, category, person: '', method: 'card' };
+  return { type, amount, desc, category, person: '', method: 'card', dayOffset: 0 };
+}
+
+function buildDisplayDescription(raw, type, person) {
+  const amountWords = Object.keys(WORD_NUMS).map((w) => `ب?${w}`).join('|');
+  const fillerRe = new RegExp(
+    `^(?:والله|يعني|تقريبا|اكلك|اكولك|اسمع|يمك|حبيبي|اليوم|امس|البارحه|امبارح|هسه|عيني|فدوه|بربك|زين|خوش|على|يم|من|الى|في|` +
+    `${amountWords}|الاف|بالف|الف|بالفين|الفين|وربع|بربع|ربع|ونص|بنص|نص|ونصف|نصف|مليون|المليون|دينار|ب|اشتريت|صرفت|صرف|دفعت|اخذت|الدخل|الوارد|ضيف|سجل|خلي|` +
+    `بالبطاقه|بطاقه|بالماستر|بالفيزا|سوبر|كي|زين|كاش|ماستر|كارد|الا|اله|ثلاث|ثلاثه|ثلث|تلث|تلت|تلاث|ارباع|اربع)$`
+  );
+  const preCleaned = String(raw ?? '')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+    .replace(/\u00A0/g, ' ')
+    .replace(/[٠-٩]/g, (d) => '0123456789'['٠١٢٣٤٥٦٧٨٩'.indexOf(d)])
+    .replace(/(?<=\d)[,٬.](?=\d{3}(?:\D|$))/g, '')
+    .replace(/\d+(?:[.,]\d+)?\s*(?:ألف|الف|الاف|آلاف|مليون|المليون|دينار|د\.ع|k)?/gi, ' ')
+    .replace(/(?:^|\s)(?:سجل\s*يمك|قبل\s*شوي[ةه]|ماستر\s*كارد|فيزا\s*كارد|سوبر\s*كي|زين\s*كاش|كي\s*كارد)(?=\s|$)/gi, ' ')
+    .trim();
+
+  const tokens = preCleaned.split(/\s+/).filter(Boolean);
+  const kept = [];
+  for (const tok of tokens) {
+    const cleanTok = tok.replace(/[.,،!؟]+$/g, '').replace(/^[.,،!؟]+/g, '');
+    if (!cleanTok) continue;
+    const normTok = normalizeArabic(cleanTok).toLowerCase();
+    if (normTok && TYPO_MAP[normTok]) {
+      const fixed = TYPO_MAP[normTok];
+      if (fillerRe.test(fixed)) continue;
+      kept.push(fixed);
+      continue;
+    }
+    if (normTok.startsWith('ب') && normTok.length >= 4 && TYPO_MAP[normTok.slice(1)]) {
+      const fixed = TYPO_MAP[normTok.slice(1)];
+      if (fillerRe.test(fixed)) continue;
+      kept.push(fixed);
+      continue;
+    }
+    const strippedW = normTok.startsWith('و') && normTok.length > 2 ? normTok.slice(1) : normTok;
+    if (fillerRe.test(normTok) || fillerRe.test(strippedW)) continue;
+    if (/^(?:و|ب)$/.test(normTok)) continue;
+    kept.push(cleanTok);
+  }
+  const res = kept.join(' ').replace(/\s+/g, ' ').trim();
+  if (res) return res;
+  return type === 'income' ? 'دخل' : (type === 'expense' ? 'مصروف' : (person ? `دين (${person})` : 'دين'));
 }
 
 function parseSmartSentence(rawText) {
@@ -745,31 +803,25 @@ function parseSmartSentence(rawText) {
   else if (/راتب|استلمت|اجاني|دخل|الدخل|الوارد|وارد|مكافاه|ارباح|حواله|قبضت|كسبت|بعت|salary|income/.test(norm)) type = 'income';
 
   const method = /(?:بالبطاقه|بطاقه|بالماستر|ماستر\s*كارد|بالفيزا|فيزا\s*كارد|سوبر\s*كي|زين\s*كاش|كي\s*كارد)/.test(norm) ? 'card' : 'cash';
+  const dayOffset = /(?:^|\s)(?:امس|البارحه|امبارح)(?=\s|$)/.test(norm) ? -1 : 0;
   const amount = extractAmountFromText(norm);
 
   let person = '';
   if (type === 'lent' || type === 'borrowed') {
-    const pMatch = norm.match(/(?:تداينت\s+من|اقترضت\s+من|استلفت\s+من|قرضت|داينت|سلفت)\s+([^\d\s]+)/);
-    if (pMatch && !WORD_NUMS[pMatch[1]] && !['الف', 'الاف', 'مليون', 'دينار'].includes(pMatch[1])) {
-      person = pMatch[1].trim();
+    const rawPre = raw.replace(/[٠-٩]/g, (d) => '0123456789'['٠١٢٣٤٥٦٧٨٩'.indexOf(d)]);
+    const rawMatch = rawPre.match(/(?:تداينت\s+من|اقترضت\s+من|استلفت\s+من|قرضت|داينت|سلفت)\s+([^\d\s]+)/);
+    const pMatch = rawMatch || norm.match(/(?:تداينت\s+من|اقترضت\s+من|استلفت\s+من|قرضت|داينت|سلفت)\s+([^\d\s]+)/);
+    if (pMatch) {
+      const candidateNorm = normalizeArabic(pMatch[1]).toLowerCase();
+      if (!WORD_NUMS[candidateNorm] && !['الف', 'الاف', 'مليون', 'دينار'].includes(candidateNorm)) {
+        person = pMatch[1].trim();
+      }
     }
   }
 
-  const amountWords = Object.keys(WORD_NUMS).map((w) => `ب?${w}`).join('|');
-  let desc = norm
-    .replace(/\d+(?:[.,]\d+)?\s*(?:الف|الاف|مليون|دينار|د\.ع|k)?/gi, '')
-    .replace(/(?:^|\s)(?:بالبطاقه|بالماستر|ماستر\s*كارد|بالفيزا)(?=\s|$)/gi, ' ')
-    .replace(/(?:^|\s)(?:و\s*)?(?:الا|اله|إلا)\s*ربع(?=\s|$)/gi, ' ')
-    .replace(/(?:^|\s)(?:و\s*)?ب?(?:ثلاث|ثلاثه|ثلث|تلث|تلت|تلاث)\s*(?:ارباع|اربع)(?=\s|$)/gi, ' ')
-    .replace(/(?:^|\s)(?:والله|يعني|تقريبا|اكلك|اكولك|اسمع|سجل\s*يمك|يمك|حبيبي|اليوم|هسه|قبل\s*شويه|عيني|فدوه|بربك|زين|خوش|على|يم|من|الى|في)(?=\s|$)/gi, ' ')
-    .replace(new RegExp(`(?:^|\\s)(?:${amountWords}|الاف|بالف|الف|بالفين|الفين|وربع|بربع|ربع|ونص|بنص|نص|ونصف|نصف|مليون|دينار|ب|اشتريت|صرفت|صرف|دفعت|اخذت|الدخل|الوارد|ضيف|سجل|خلي)(?=\\s|$)`, 'gi'), ' ')
-    .replace(/^(?:و|ب)(?=\s)/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  if (!desc) desc = type === 'income' ? 'دخل' : (type === 'expense' ? 'مصروف' : (person ? `دين (${person})` : 'دين'));
-
+  const desc = buildDisplayDescription(raw, type, person);
   const category = suggestCategory(desc, type);
-  return { type, amount, desc, category, person, method };
+  return { type, amount, desc, category, person, method, dayOffset };
 }
 
 // --- VOICE FEEDBACK (TTS) & GENTLE CONFIRMATION CHIME ---
@@ -1307,7 +1359,11 @@ window.handleVoiceCommand = function (rawText, fromVoice = true) {
 
 // --- MULTI-ITEM SPLITTER FOR CONTINUOUS SPEECH/TEXT (#7) ---
 function splitMultiTransactions(raw) {
-  const cleaned = String(raw ?? '')
+  const rawStr = String(raw ?? '').trim();
+  if (!rawStr) return [];
+  if (parseBankNotification(rawStr)) return [rawStr];
+  const cleaned = rawStr
+    .replace(/([٠-٩\d])[,٬](?=[٠-٩\d]{3}(?:\D|$))/g, '$1')
     .replace(/\s+(?:ثم|وبعدها|وهم|كذلك)\s+/g, '\n')
     .trim();
   if (!cleaned) return [];
@@ -1328,7 +1384,7 @@ function splitMultiTransactions(raw) {
     const normChunk = fuzzyCorrectText(chunk);
     const matches = [...normChunk.matchAll(amtPattern)];
     if (matches.length <= 1) {
-      results.push(normChunk);
+      results.push(chunk);
       continue;
     }
     let cursor = 0;
@@ -1799,8 +1855,11 @@ window.toggleVoiceInput = function () {
   });
 })();
 
-// --- CASH VS CARD METHOD & DUPLICATE GUARD ---
+// --- CASH VS CARD METHOD, YESTERDAY TOGGLE, AUTOCOMPLETE & DUPLICATE GUARD ---
 let revMethod = 'cash';
+let revDayOffset = 0;
+let revDateChanged = false;
+let revCurrentSuggestions = [];
 let pendingDuplicateAction = null;
 
 function setRevMethod(method = 'cash') {
@@ -1814,6 +1873,89 @@ function setRevMethod(method = 'cash') {
 
 window.toggleRevMethod = function () {
   setRevMethod(revMethod === 'cash' ? 'card' : 'cash');
+  triggerHaptic(8);
+};
+
+function setRevDate(offset = 0, explicit = false) {
+  revDayOffset = offset === -1 ? -1 : 0;
+  revDateChanged = !!explicit;
+  const btn = document.getElementById('revDateBtn');
+  if (btn) {
+    btn.textContent = revDayOffset === -1 ? 'أمس' : 'اليوم';
+    btn.classList.toggle('yesterday-active', revDayOffset === -1);
+  }
+}
+
+window.toggleRevDate = function () {
+  setRevDate(revDayOffset === 0 ? -1 : 0, true);
+  triggerHaptic(8);
+};
+
+window.renderRevSuggestions = function () {
+  const box = document.getElementById('revDescSuggestions');
+  const descEl = document.getElementById('revDesc');
+  if (!box || !descEl) return;
+  const editId = document.getElementById('revEditId')?.value || '';
+  if (editId) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+  const fund = getActiveFund();
+  const q = normalizeArabic(descEl.value || '').toLowerCase().trim();
+  const seen = new Map();
+  for (const t of (appState.transactions || [])) {
+    if (!t || t.fundId !== fund.id || !t.desc) continue;
+    const normDesc = normalizeArabic(t.desc).toLowerCase().trim();
+    if (!normDesc || normDesc === 'معامله' || normDesc === 'مصروف' || normDesc === 'دخل') continue;
+    if (q && !normDesc.includes(q)) continue;
+    if (!seen.has(normDesc)) {
+      seen.set(normDesc, {
+        desc: t.desc,
+        amount: t.amount,
+        category: t.category,
+        method: t.method || 'cash',
+        type: t.type,
+        person: t.person || '',
+        count: 1,
+        starts: q ? normDesc.startsWith(q) : false
+      });
+    } else {
+      seen.get(normDesc).count += 1;
+    }
+  }
+  revCurrentSuggestions = Array.from(seen.values())
+    .sort((a, b) => (Number(b.starts) - Number(a.starts)) || (b.count - a.count))
+    .slice(0, 4);
+  if (!revCurrentSuggestions.length) {
+    box.classList.add('hidden');
+    box.innerHTML = '';
+    return;
+  }
+  box.classList.remove('hidden');
+  box.innerHTML = revCurrentSuggestions.map((s, idx) => `
+    <button type="button" class="amt-chip" onclick="applyRevSuggestion(${idx})">${escapeHtml(s.desc)} · ${Number(s.amount).toLocaleString('en-US')}</button>
+  `).join('');
+};
+
+window.applyRevSuggestion = function (idx) {
+  const s = revCurrentSuggestions[idx];
+  if (!s) return;
+  const typeEl = document.getElementById('revType');
+  const descEl = document.getElementById('revDesc');
+  const amtEl = document.getElementById('revAmount');
+  const catEl = document.getElementById('revCat');
+  const personEl = document.getElementById('revPerson');
+  if (typeEl && s.type) typeEl.value = s.type;
+  if (descEl) descEl.value = s.desc;
+  if (amtEl && (!amtEl.value || Number(amtEl.value) === 0 || s.amount > 0)) amtEl.value = String(s.amount);
+  if (catEl && s.category) catEl.value = s.category;
+  if (personEl && s.person) personEl.value = s.person;
+  setRevMethod(s.method || 'cash');
+  window.toggleReviewPerson();
+  window.updateRevAmountHint();
+  const box = document.getElementById('revDescSuggestions');
+  if (box) box.classList.add('hidden');
   triggerHaptic(8);
 };
 
@@ -1881,7 +2023,9 @@ window.instantSmartSave = function (fromVoice = false, skipDupCheck = false) {
     }
   }
 
-  const nowIso = new Date().toISOString();
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const yesterdayIso = new Date(nowMs - 86400000).toISOString();
   const createdIds = [];
   for (let i = parsedItems.length - 1; i >= 0; i--) {
     const p = parsedItems[i];
@@ -1900,9 +2044,10 @@ window.instantSmartSave = function (fromVoice = false, skipDupCheck = false) {
       tags: [],
       note: '',
       addedBy: fund.member || 'أنا',
-      createdAt: nowIso
+      createdAt: p.dayOffset === -1 ? yesterdayIso : nowIso
     });
   }
+  appState.transactions.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
 
   saveState();
   inputEl.value = '';
@@ -2060,11 +2205,13 @@ window.parseAndReview = function () {
   document.getElementById('revNote').value = '';
   document.getElementById('revPinQuick').checked = false;
   setRevMethod(parsed.method || 'cash');
+  setRevDate(parsed.dayOffset || 0, parsed.dayOffset === -1);
   window.toggleReviewExtras(false);
   window.clearReceiptDraft();
   window.toggleReviewPerson();
   document.getElementById('reviewBox').classList.remove('hidden');
   window.updateRevAmountHint();
+  window.renderRevSuggestions();
   syncFloatingMicVisibility();
 };
 
@@ -2689,11 +2836,13 @@ window.openManualEntry = function () {
   document.getElementById('revNote').value = '';
   document.getElementById('revPinQuick').checked = false;
   setRevMethod('cash');
+  setRevDate(0, false);
   window.toggleReviewExtras(false);
   window.clearReceiptDraft();
   window.toggleReviewPerson();
   document.getElementById('reviewBox').classList.remove('hidden');
   window.updateRevAmountHint();
+  window.renderRevSuggestions();
   syncFloatingMicVisibility();
 };
 
@@ -2720,17 +2869,29 @@ window.editTx = function (id) {
   document.getElementById('revNote').value = tx.note || '';
   document.getElementById('revPinQuick').checked = false;
   setRevMethod(tx.method || 'cash');
+  const nowMid = new Date();
+  const todayMid = new Date(nowMid.getFullYear(), nowMid.getMonth(), nowMid.getDate()).getTime();
+  const txD = new Date(tx.createdAt || Date.now());
+  const txMid = new Date(txD.getFullYear(), txD.getMonth(), txD.getDate()).getTime();
+  const diffDays = Math.round((todayMid - txMid) / 86400000);
+  setRevDate(diffDays === 1 ? -1 : 0, false);
   window.toggleReviewExtras(Boolean((tx.tags && tx.tags.length) || tx.note));
   setReceiptDraftPreview(tx.receiptImg || '');
   window.toggleReviewPerson();
   document.getElementById('reviewBox').classList.remove('hidden');
   window.updateRevAmountHint();
+  window.renderRevSuggestions();
   syncFloatingMicVisibility();
 };
 
 window.closeReviewBox = function () {
   window.clearReceiptDraft();
   window.toggleReviewExtras(false);
+  const sug = document.getElementById('revDescSuggestions');
+  if (sug) {
+    sug.classList.add('hidden');
+    sug.innerHTML = '';
+  }
   document.getElementById('reviewBox').classList.add('hidden');
   syncFloatingMicVisibility();
 };
@@ -2749,6 +2910,7 @@ window.saveReviewedEntry = function (skipDupCheck = false) {
   const note = document.getElementById('revNote').value.trim();
   const pinQuick = document.getElementById('revPinQuick').checked;
   const receiptImg = draftReceiptImg || '';
+  const targetCreatedAt = revDayOffset === -1 ? new Date(Date.now() - 86400000).toISOString() : new Date().toISOString();
 
   if (!amount || amount <= 0) {
     showToast('أدخل مبلغاً صحيحاً');
@@ -2774,7 +2936,9 @@ window.saveReviewedEntry = function (skipDupCheck = false) {
         if (!appState.voiceDict) appState.voiceDict = {};
         appState.voiceDict[oldKey] = desc;
       }
-      Object.assign(existing, { type, amount, desc, category, method, person, tags, note, receiptImg });
+      const patch = { type, amount, desc, category, method, person, tags, note, receiptImg };
+      if (revDateChanged) patch.createdAt = targetCreatedAt;
+      Object.assign(existing, patch);
       undoFn = () => {
         const cur = appState.transactions.find((t) => t.id === editId);
         if (cur) Object.assign(cur, prevSnap);
@@ -2799,7 +2963,7 @@ window.saveReviewedEntry = function (skipDupCheck = false) {
       note,
       receiptImg,
       addedBy: fund.member || 'أنا',
-      createdAt: new Date().toISOString()
+      createdAt: targetCreatedAt
     });
     undoFn = () => {
       appState.transactions = appState.transactions.filter((t) => t.id !== newId);
@@ -3553,11 +3717,85 @@ window.clearTxFilters = function () {
   const tf = document.getElementById('txTypeFilter');
   const df = document.getElementById('txDateFilter');
   const cf = document.getElementById('txCatFilter');
+  const mf = document.getElementById('txMethodFilter');
   if (s) s.value = '';
   if (tf) tf.value = 'all';
   if (df) df.value = 'all';
   if (cf) cf.value = 'all';
+  if (mf) mf.value = 'all';
   window.renderTransactions();
+};
+
+window.clearTxSearchInput = function () {
+  const s = document.getElementById('txSearch');
+  if (s) {
+    s.value = '';
+    s.focus();
+  }
+  window.renderTransactions();
+};
+
+window.toggleQuickFilterChip = function (qf) {
+  const tf = document.getElementById('txTypeFilter');
+  const df = document.getElementById('txDateFilter');
+  const mf = document.getElementById('txMethodFilter');
+  const s = document.getElementById('txSearch');
+  if (qf === 'today' || qf === 'yesterday') {
+    if (df) df.value = df.value === qf ? 'all' : qf;
+  } else if (qf === 'card' || qf === 'cash') {
+    if (mf) mf.value = mf.value === qf ? 'all' : qf;
+  } else if (qf === 'receipt') {
+    if (tf) tf.value = tf.value === 'receipt' ? 'all' : 'receipt';
+  } else if (qf === 'over25k') {
+    if (s) s.value = s.value.trim() === '> 25000' ? '' : '> 25000';
+  }
+  triggerHaptic(8);
+  window.renderTransactions();
+};
+
+window.jumpToTodayExpenses = function () {
+  const s = document.getElementById('txSearch');
+  const tf = document.getElementById('txTypeFilter');
+  const df = document.getElementById('txDateFilter');
+  const cf = document.getElementById('txCatFilter');
+  const mf = document.getElementById('txMethodFilter');
+  if (s) s.value = '';
+  if (tf) tf.value = 'expense';
+  if (df) df.value = 'today';
+  if (cf) cf.value = 'all';
+  if (mf) mf.value = 'all';
+  if (typeof window.setTabByName === 'function') window.setTabByName('tx');
+  window.renderTransactions();
+  document.getElementById('tab-tx')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
+
+window.jumpFromSummaryStat = function (kind) {
+  if (kind === 'lent' || kind === 'borrowed') {
+    if (typeof window.setTabByName === 'function') window.setTabByName('debts');
+    document.getElementById('tab-debts')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
+  const s = document.getElementById('txSearch');
+  const tf = document.getElementById('txTypeFilter');
+  const df = document.getElementById('txDateFilter');
+  const cf = document.getElementById('txCatFilter');
+  const mf = document.getElementById('txMethodFilter');
+  if (s) s.value = '';
+  if (tf) tf.value = kind === 'income' ? 'income' : 'expense';
+  if (df) df.value = 'all';
+  if (cf) cf.value = 'all';
+  if (mf) mf.value = 'all';
+  if (typeof window.setTabByName === 'function') window.setTabByName('tx');
+  window.renderTransactions();
+  document.getElementById('tab-tx')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
+
+window.jumpToMethodFilter = function (method) {
+  const mf = document.getElementById('txMethodFilter');
+  if (mf) mf.value = mf.value === method ? 'all' : method;
+  if (typeof window.setTabByName === 'function') window.setTabByName('tx');
+  window.renderTransactions();
+  document.getElementById('tab-tx')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 };
 
 let lastTopTxId = null;
@@ -3697,29 +3935,50 @@ window.renderTransactions = function () {
   const sum = computeFundSummary(fund.id);
   const receiptCount = sum.list.filter((t) => !!t.receiptImg).length;
   const galLbl = document.getElementById('txGalleryCountLabel');
-  if (galLbl) galLbl.textContent = receiptCount > 0 ? `الوصلات (${receiptCount})` : 'الوصلات';
+  if (galLbl) galLbl.textContent = receiptCount > 0 ? `معرض الوصلات (${receiptCount})` : 'معرض الوصلات والفواتير المصورة';
 
-  const query = (document.getElementById('txSearch')?.value || '').trim().toLowerCase();
+  const rawQuery = (document.getElementById('txSearch')?.value || '').trim();
+  const query = rawQuery.toLowerCase();
+  const clearBtn = document.getElementById('txSearchClearBtn');
+  if (clearBtn) clearBtn.classList.toggle('hidden', !rawQuery);
+
   const typeFilter = document.getElementById('txTypeFilter')?.value || 'all';
   const dateFilter = document.getElementById('txDateFilter')?.value || 'all';
   const catFilter = document.getElementById('txCatFilter')?.value || 'all';
-  const hasDropdownFilters = typeFilter !== 'all' || dateFilter !== 'all' || catFilter !== 'all';
+  const methodFilter = document.getElementById('txMethodFilter')?.value || 'all';
+  const hasDropdownFilters = typeFilter !== 'all' || dateFilter !== 'all' || catFilter !== 'all' || methodFilter !== 'all';
   const filterBtn = document.getElementById('txFilterToggleBtn');
   const filterDrawer = document.getElementById('txFiltersDrawer');
   if (filterBtn) {
     filterBtn.classList.toggle('active', hasDropdownFilters || Boolean(filterDrawer && !filterDrawer.classList.contains('hidden')));
   }
 
+  document.querySelectorAll('#txQuickChips .quick-filter-chip').forEach((chip) => {
+    const qf = chip.dataset?.qf;
+    let isActive = false;
+    if (qf === 'today') isActive = dateFilter === 'today';
+    else if (qf === 'yesterday') isActive = dateFilter === 'yesterday';
+    else if (qf === 'card') isActive = methodFilter === 'card';
+    else if (qf === 'cash') isActive = methodFilter === 'cash';
+    else if (qf === 'receipt') isActive = typeFilter === 'receipt';
+    else if (qf === 'over25k') isActive = rawQuery === '> 25000';
+    chip.classList.toggle('active', isActive);
+  });
+
   const now = new Date();
   const todayStr = now.toDateString();
+  const yesterdayStr = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).toDateString();
   const nowMs = now.getTime();
   const filtered = sum.list.filter((t) => {
+    const txMethod = t.method === 'card' ? 'card' : 'cash';
     if (typeFilter === 'receipt' && !t.receiptImg) return false;
     if (typeFilter !== 'all' && typeFilter !== 'receipt' && t.type !== typeFilter) return false;
     if (catFilter !== 'all' && t.category !== catFilter) return false;
+    if (methodFilter !== 'all' && txMethod !== methodFilter) return false;
     if (dateFilter !== 'all') {
       const txDate = new Date(t.createdAt);
       if (dateFilter === 'today' && txDate.toDateString() !== todayStr) return false;
+      if (dateFilter === 'yesterday' && txDate.toDateString() !== yesterdayStr) return false;
       const ageDays = (nowMs - txDate.getTime()) / (1000 * 3600 * 24);
       if (dateFilter === 'week' && ageDays > 7) return false;
       if (dateFilter === 'month') {
@@ -3734,7 +3993,8 @@ window.renderTransactions = function () {
     }
     if (query) {
       const amtFilter = parseAmountSearchQuery(query);
-      const hay = `${t.desc} ${t.category} ${t.person || ''} ${(t.tags || []).join(' ')} ${t.note || ''}`.toLowerCase();
+      const methodWords = txMethod === 'card' ? 'بطاقة بطاقه ماستر سوبر كي card' : 'كاش نقد cash';
+      const hay = `${t.desc} ${t.category} ${t.person || ''} ${(t.tags || []).join(' ')} ${t.note || ''} ${methodWords}`.toLowerCase();
       if (amtFilter) {
         if (amtFilter.exact) {
           if (!amtFilter.test(t.amount) && !hay.includes(query)) return false;
@@ -3905,7 +4165,7 @@ window.renderTransactions = function () {
             </div>
           </div>
           <div class="tx-right">
-            <div class="tx-amount ${t.type}">${sign}${formatIQD(t.amount)}</div>
+            <div class="tx-amount ${t.type}">${formatSignedIQD(sign, t.amount)}</div>
           </div>
         </div>
         <div class="tx-expanded-meta">
@@ -4865,7 +5125,7 @@ function renderCycleReport() {
         ${top3.map((t, idx) => {
           const sharePct = denom > 0 ? Math.round((t.amount / denom) * 100) : 0;
           return `
-            <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 10px; border-radius:10px; background:var(--surface-elevated); border:1px solid var(--border); font-size:0.8rem;">
+            <div class="stats-cycle-top3-row">
               <span><strong>${idx + 1}.</strong> ${escapeHtml(t.desc)} <small style="color:var(--muted);">(${escapeHtml(t.category)})</small></span>
               <span><strong>${formatIQD(t.amount)}</strong> <small style="color:var(--muted);">· ${sharePct}% ${denomLabel}</small></span>
             </div>
@@ -5207,12 +5467,10 @@ window.dismissNightReminder = function () {
 
 window.startVoiceFromNightReminder = function () {
   window.dismissNightReminder();
-  if (typeof window.toggleVoiceListening === 'function') {
-    window.toggleVoiceListening();
-  } else if (typeof window.toggleMic === 'function') {
-    window.toggleMic();
+  if (typeof window.toggleVoiceInput === 'function') {
+    window.toggleVoiceInput();
   } else {
-    const btn = document.getElementById('micBtn') || document.getElementById('voiceBtn') || document.getElementById('floatingMicBtn');
+    const btn = document.getElementById('micBtn') || document.getElementById('bnavMicBtn');
     if (btn) btn.click();
   }
 };
@@ -5253,7 +5511,7 @@ window.renderAll = function () {
     if (sum.hasCardActivity) {
       ccStrip.hidden = false;
       ccStrip.classList.remove('hidden');
-      ccStrip.innerHTML = `<span>كاش: <strong>${formatIQD(sum.cashBalance)}</strong></span><span class="cash-card-dot">·</span><span>بطاقة: <strong>${formatIQD(sum.cardBalance)}</strong></span>`;
+      ccStrip.innerHTML = `<button type="button" class="cash-card-chip-btn" onclick="jumpToMethodFilter('cash')" title="تصفية معاملات الكاش">كاش: <strong>${formatIQD(sum.cashBalance)}</strong></button><span class="cash-card-dot">·</span><button type="button" class="cash-card-chip-btn" onclick="jumpToMethodFilter('card')" title="تصفية معاملات البطاقة">بطاقة: <strong>${formatIQD(sum.cardBalance)}</strong></button>`;
     } else {
       ccStrip.hidden = true;
       ccStrip.classList.add('hidden');

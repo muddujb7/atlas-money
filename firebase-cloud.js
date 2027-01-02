@@ -24,6 +24,15 @@ const sharedUnsubs = new Map();
 let lastWrittenIso = '';
 const recentWrittenIsos = new Set();
 const lastSharedWriteIso = new Map();
+let cloudSupportsCustomCats = true;
+
+function trackWrittenIso(iso) {
+  recentWrittenIsos.add(iso);
+  if (recentWrittenIsos.size > 15) {
+    const first = recentWrittenIsos.values().next().value;
+    if (first) recentWrittenIsos.delete(first);
+  }
+}
 
 export function handleFirestoreError(error, operationType, path) {
   const u = auth?.currentUser;
@@ -83,7 +92,8 @@ async function writeWalletToCloud(user, stateSnapshot) {
   const path = `wallets/${user.uid}`;
   const updatedAt = new Date().toISOString();
   lastWrittenIso = updatedAt;
-  const payload = {
+  trackWrittenIso(updatedAt);
+  const basePayload = {
     ownerId: user.uid,
     activeFundId: String(stateSnapshot.activeFundId || 'f_home').slice(0, 80),
     funds: Array.isArray(stateSnapshot.funds) ? stateSnapshot.funds.slice(0, 20) : [],
@@ -98,9 +108,24 @@ async function writeWalletToCloud(user, stateSnapshot) {
     catMemory: (stateSnapshot.catMemory && typeof stateSnapshot.catMemory === 'object') ? stateSnapshot.catMemory : {},
     updatedAt
   };
+  const customCats = Array.isArray(stateSnapshot.customCategories) ? stateSnapshot.customCategories.slice(0, 50) : [];
+  const payload = cloudSupportsCustomCats ? { ...basePayload, customCategories: customCats } : basePayload;
   try {
     await setDoc(doc(db, 'wallets', user.uid), payload);
   } catch (err) {
+    const code = err?.code || '';
+    const msg = String(err?.message || '');
+    if (cloudSupportsCustomCats && (code === 'permission-denied' || msg.includes('permission'))) {
+      cloudSupportsCustomCats = false;
+      try {
+        await setDoc(doc(db, 'wallets', user.uid), basePayload);
+        return;
+      } catch (retryErr) {
+        lastWrittenIso = '';
+        handleFirestoreError(retryErr, OperationType.WRITE, path);
+        return;
+      }
+    }
     lastWrittenIso = '';
     handleFirestoreError(err, OperationType.WRITE, path);
   }

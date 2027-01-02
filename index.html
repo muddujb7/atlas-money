@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=74" />
+  <link rel="stylesheet" href="./styles.css?v=75" />
 </head>
 <body>
   <div class="container">
@@ -72,7 +72,7 @@
 
       <!-- Today's Pulse Strip -->
       <div class="today-pulse-strip" id="todayPulseStrip">
-        <span>صرفت اليوم: <strong id="todaySpentPulse">0 د.ع</strong></span>
+        <button type="button" class="pulse-jump-btn" onclick="jumpToTodayExpenses()" title="عرض مصاريف اليوم">صرفت اليوم: <strong id="todaySpentPulse">0 د.ع</strong></button>
         <span class="pulse-sep">·</span>
         <span id="todayLimitPulse">المتاح لليوم: <strong>—</strong></span>
       </div>
@@ -107,19 +107,19 @@
       </div>
 
       <div class="summary-stats">
-        <div class="stat-box income">
+        <div class="stat-box income stat-clickable" role="button" tabindex="0" onclick="jumpFromSummaryStat('income')" onkeydown="if(event.key==='Enter') jumpFromSummaryStat('income')" title="عرض معاملات الدخل">
           <span>الدخل</span>
           <strong id="incomeTotal">0</strong>
         </div>
-        <div class="stat-box expense">
+        <div class="stat-box expense stat-clickable" role="button" tabindex="0" onclick="jumpFromSummaryStat('expense')" onkeydown="if(event.key==='Enter') jumpFromSummaryStat('expense')" title="عرض المصاريف">
           <span>المصاريف</span>
           <strong id="expenseTotal">0</strong>
         </div>
-        <div class="stat-box lent">
+        <div class="stat-box lent stat-clickable" role="button" tabindex="0" onclick="jumpFromSummaryStat('lent')" onkeydown="if(event.key==='Enter') jumpFromSummaryStat('lent')" title="عرض القروض والديون">
           <span>القرض</span>
           <strong id="lentTotal">0</strong>
         </div>
-        <div class="stat-box borrowed">
+        <div class="stat-box borrowed stat-clickable" role="button" tabindex="0" onclick="jumpFromSummaryStat('borrowed')" onkeydown="if(event.key==='Enter') jumpFromSummaryStat('borrowed')" title="عرض الديون عليك">
           <span>الدين</span>
           <strong id="borrowedTotal">0</strong>
         </div>
@@ -135,7 +135,7 @@
           </span>
           <span id="micLabel">تكلّم</span>
         </button>
-        <input id="smartTextInput" type="text" dir="auto" placeholder="قل أو اكتب: شاورما 4,000 · الدخل 80 الف" oninput="updatePriceMemoryHint(this.value)" onkeydown="if(event.key==='Enter') handleVoiceCommand(this.value, false)" />
+        <input id="smartTextInput" type="text" dir="auto" placeholder="مثال: شاورما 4,000 أو راتب 80 الف" oninput="updatePriceMemoryHint(this.value)" onkeydown="if(event.key==='Enter') handleVoiceCommand(this.value, false)" />
         <button type="button" class="icon-btn" id="scanReceiptQuickBtn" onclick="triggerReceiptScan()" title="قراءة وصل / فاتورة من الصورة" aria-label="قراءة وصل">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
         </button>
@@ -190,11 +190,22 @@
         <!-- Transactions Tab -->
         <section id="tab-tx">
           <div class="tx-search-bar">
-            <input id="txSearch" type="search" class="field-input" placeholder="ابحث بالوصف، #التاغ، أو المبلغ (> 50000)..." oninput="renderTransactions()" />
+            <div class="tx-search-input-wrap">
+              <input id="txSearch" type="search" class="field-input" placeholder="ابحث بالوصف، #التاغ، ⁧&gt;50000⁩..." oninput="renderTransactions()" />
+              <button type="button" id="txSearchClearBtn" class="tx-search-clear hidden" onclick="clearTxSearchInput()" aria-label="مسح البحث" title="مسح البحث">✕</button>
+            </div>
             <button type="button" id="txFilterToggleBtn" class="icon-btn tx-filter-toggle" onclick="toggleTxFilters()" title="خيارات الفلترة">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
               <span>فلتر</span>
             </button>
+          </div>
+          <div class="tx-quick-chips" id="txQuickChips">
+            <button type="button" class="quick-filter-chip" data-qf="today" onclick="toggleQuickFilterChip('today')">اليوم</button>
+            <button type="button" class="quick-filter-chip" data-qf="yesterday" onclick="toggleQuickFilterChip('yesterday')">أمس</button>
+            <button type="button" class="quick-filter-chip" data-qf="card" onclick="toggleQuickFilterChip('card')">بطاقة</button>
+            <button type="button" class="quick-filter-chip" data-qf="cash" onclick="toggleQuickFilterChip('cash')">كاش</button>
+            <button type="button" class="quick-filter-chip" data-qf="over25k" onclick="toggleQuickFilterChip('over25k')">فوق 25 الف</button>
+            <button type="button" class="quick-filter-chip" data-qf="receipt" onclick="toggleQuickFilterChip('receipt')">بها وصل</button>
           </div>
           <div class="filters-row filters-drawer hidden" id="txFiltersDrawer">
             <select id="txTypeFilter" class="field-input" onchange="renderTransactions()">
@@ -208,11 +219,17 @@
             <select id="txDateFilter" class="field-input" onchange="renderTransactions()">
               <option value="all">كل الأوقات</option>
               <option value="today">اليوم</option>
+              <option value="yesterday">أمس</option>
               <option value="week">هذا الأسبوع</option>
               <option value="month">هذا الشهر</option>
             </select>
             <select id="txCatFilter" class="field-input" onchange="renderTransactions()">
               <option value="all">كل الفئات</option>
+            </select>
+            <select id="txMethodFilter" class="field-input" onchange="renderTransactions()">
+              <option value="all">كل الوسائل</option>
+              <option value="cash">كاش فقط</option>
+              <option value="card">بطاقة فقط</option>
             </select>
           </div>
           <div id="txBulkBar" class="bulk-action-bar hidden">
@@ -284,6 +301,13 @@
 
         <!-- Funds & Sharing Tab -->
         <section id="tab-funds" class="hidden">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+            <strong style="font-size:0.95rem;">صناديقك</strong>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button class="primary-btn" style="padding:7px 14px; font-size:0.8rem;" onclick="openModal('newFundModal')">+ صندوق جديد</button>
+              <button class="icon-btn" style="padding:7px 12px; font-size:0.8rem;" onclick="openTransferModal()">تحويل بين الصناديق</button>
+            </div>
+          </div>
           <div class="funds-grid" id="fundsGrid"></div>
           <div class="backup-card">
             <h3>النسخ الاحتياطي وتصدير البيانات</h3>
@@ -434,16 +458,16 @@
 
   <!-- Header Actions Menu Modal -->
   <div class="modal hidden" id="actionsMenuModal" onclick="if(event.target===this) closeModal('actionsMenuModal')">
-    <div class="modal-box">
+    <div class="modal-box actions-menu-box">
       <div class="modal-head">
         <h3>إجراءات الصناديق</h3>
         <button class="icon-btn" onclick="closeModal('actionsMenuModal')">✕</button>
       </div>
-      <div class="menu-stack">
+      <div class="menu-stack menu-grid-desktop">
         <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); openManualEntry();">+ تسجيل معاملة يدوياً</button>
         <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); triggerReceiptScan();">قراءة وصل / فاتورة بالكاميرا (OCR)</button>
-        <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); openReceiptsGallery();">معرض الوصلات والفواتير المصورة</button>
-        <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); setTabByName('tx'); toggleTxBulkMode(true);">تحديد عدة معاملات (نقل / حذف)</button>
+        <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); openReceiptsGallery();"><span id="txGalleryCountLabel">معرض الوصلات والفواتير المصورة</span></button>
+        <button class="menu-item-btn" id="txBulkToggleBtn" onclick="closeModal('actionsMenuModal'); setTabByName('tx'); toggleTxBulkMode(true);">تحديد عدة معاملات (نقل / حذف)</button>
         <button class="menu-item-btn" id="ttsMuteBtn" onclick="toggleTtsMute(); closeModal('actionsMenuModal');">تفعيل / كتم الرد الصوتي</button>
         <button class="menu-item-btn" id="floatingMicToggleBtn" onclick="toggleFloatingMic(); closeModal('actionsMenuModal');">إخفاء / إظهار المايك العائم</button>
         <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); testMicSensitivity();">فحص حساسية المايك والعزل</button>
@@ -680,18 +704,30 @@
   <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="تنقل سريع">
     <button class="bnav-btn active" data-tab="tx" onclick="setTabByName('tx')">
       <span class="bnav-icon-glass" aria-hidden="true">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><circle cx="4" cy="6" r="1"></circle><circle cx="4" cy="12" r="1"></circle><circle cx="4" cy="18" r="1"></circle></svg>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><circle cx="4" cy="6" r="1"></circle><circle cx="4" cy="12" r="1"></circle><circle cx="4" cy="18" r="1"></circle></svg>
       </span>
       <span>المعاملات</span>
     </button>
+    <button class="bnav-btn" data-tab="debts" onclick="setTabByName('debts')">
+      <span class="bnav-icon-glass" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"></path><path d="M8 21H3v-5"></path><path d="M21 3l-7 7"></path><path d="M3 21l7-7"></path></svg>
+      </span>
+      <span>الديون</span>
+    </button>
     <button class="bnav-mic" id="bnavMicBtn" onclick="toggleVoiceInput();" title="التحكم الصوتي الكامل" aria-label="تسجيل صوتي">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="11" rx="3"></rect><path d="M5 10a7 7 0 0 0 14 0"></path><line x1="12" y1="17" x2="12" y2="21"></line><line x1="8" y1="21" x2="16" y2="21"></line></svg>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="11" rx="3"></rect><path d="M5 10a7 7 0 0 0 14 0"></path><line x1="12" y1="17" x2="12" y2="21"></line><line x1="8" y1="21" x2="16" y2="21"></line></svg>
     </button>
     <button class="bnav-btn" data-tab="stats" onclick="setTabByName('stats')">
       <span class="bnav-icon-glass" aria-hidden="true">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
       </span>
       <span>الإحصائيات</span>
+    </button>
+    <button class="bnav-btn" data-tab="funds" onclick="setTabByName('funds')">
+      <span class="bnav-icon-glass" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"></path><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"></path></svg>
+      </span>
+      <span>الصناديق</span>
     </button>
   </nav>
 
@@ -737,8 +773,9 @@
         </div>
         <div>
           <label>الوصف</label>
-          <input id="revDesc" type="text" class="field-input" placeholder="مثال: تكسي، غداء" onkeydown="if(event.key==='Enter') saveReviewedEntry()" />
+          <input id="revDesc" type="text" class="field-input" placeholder="مثال: تكسي، غداء" oninput="renderRevSuggestions()" onkeydown="if(event.key==='Enter') saveReviewedEntry()" />
         </div>
+        <div id="revDescSuggestions" class="review-span-full quick-amounts-row compact-chips hidden"></div>
         <div class="review-span-full quick-amounts-row compact-chips">
           <button type="button" id="revThousandsBtn" class="amt-chip" onclick="toggleRevThousandsMode()" title="إدخال المبلغ بالآلاف (25 = 25,000)">×ألف</button>
           <button type="button" class="amt-chip" onclick="addQuickAmount(1000)">+1,000</button>
@@ -777,8 +814,9 @@
       <span id="revReceiptOcrStatus" class="hidden" style="display:block; margin-top:6px; font-size:0.74rem; color:var(--muted);"></span>
       <div id="revReceiptOcrCandidates" class="quick-amounts-row hidden" style="margin-top:6px;"></div>
       <div class="review-actions" style="justify-content:space-between; align-items:center; gap:6px; margin-top:10px;">
-        <div style="display:flex; align-items:center; gap:5px;">
+        <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
           <button type="button" id="revMethodBtn" class="icon-btn" style="padding:6px 9px; font-size:0.74rem;" onclick="toggleRevMethod()" title="تبديل وسيلة الدفع (كاش / بطاقة)">كاش</button>
+          <button type="button" id="revDateBtn" class="icon-btn" style="padding:6px 9px; font-size:0.74rem;" onclick="toggleRevDate()" title="تبديل تاريخ التسجيل (اليوم / أمس)">اليوم</button>
           <label class="icon-btn" style="cursor:pointer; padding:6px 9px; font-size:0.74rem;">
             وصل
             <input id="revReceiptInput" type="file" accept="image/*" style="display:none;" onchange="handleReceiptSelect(event)" />
@@ -834,7 +872,7 @@
 
   <canvas id="statementCanvas" style="display:none;"></canvas>
   <div class="toast" id="toast">تم الحفظ</div>
-  <script type="module" src="./firebase-cloud.js?v=74"></script>
-  <script src="./app.js?v=74"></script>
+  <script type="module" src="./firebase-cloud.js?v=75"></script>
+  <script src="./app.js?v=75"></script>
 </body>
 </html>

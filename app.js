@@ -1756,6 +1756,15 @@ function checkCategoryBudgetAlert(fund, category, type) {
   return '';
 }
 
+window.toggleReviewExtras = function (forceShow) {
+  const box = document.getElementById('revExtraFields');
+  const btn = document.getElementById('revExtrasToggleBtn');
+  if (!box) return;
+  const show = typeof forceShow === 'boolean' ? forceShow : box.classList.contains('hidden');
+  box.classList.toggle('hidden', !show);
+  if (btn) btn.textContent = show ? 'تفاصيل ▴' : 'تفاصيل ▾';
+};
+
 window.toggleReviewPerson = function () {
   const type = document.getElementById('revType').value;
   document.getElementById('revPersonWrap').classList.toggle('hidden', type !== 'lent' && type !== 'borrowed');
@@ -1769,17 +1778,16 @@ window.parseAndReview = function () {
   }
   const parsed = parseSmartSentence(raw);
   document.getElementById('revEditId').value = '';
-  document.getElementById('reviewBoxTitle').textContent = 'مراجعة المعاملة قبل الحفظ';
+  document.getElementById('reviewBoxTitle').textContent = 'مراجعة المعاملة';
   document.getElementById('revType').value = parsed.type;
   document.getElementById('revAmount').value = parsed.amount || '';
   document.getElementById('revDesc').value = parsed.desc;
   document.getElementById('revCat').value = parsed.category;
-  const revDate = document.getElementById('revDate');
-  if (revDate) revDate.value = toLocalDatetimeInputValue();
   document.getElementById('revPerson').value = parsed.person || '';
   document.getElementById('revTags').value = '';
   document.getElementById('revNote').value = '';
   document.getElementById('revPinQuick').checked = false;
+  window.toggleReviewExtras(false);
   window.clearReceiptDraft();
   window.toggleReviewPerson();
   document.getElementById('reviewBox').classList.remove('hidden');
@@ -2396,17 +2404,16 @@ window.pasteBankNotification = async function () {
 
 window.openManualEntry = function () {
   document.getElementById('revEditId').value = '';
-  document.getElementById('reviewBoxTitle').textContent = 'إضافة معاملة جديدة';
+  document.getElementById('reviewBoxTitle').textContent = 'إضافة معاملة';
   document.getElementById('revType').value = 'expense';
   document.getElementById('revAmount').value = '';
   document.getElementById('revDesc').value = '';
   document.getElementById('revCat').value = CATEGORIES[0];
-  const revDate = document.getElementById('revDate');
-  if (revDate) revDate.value = toLocalDatetimeInputValue();
   document.getElementById('revPerson').value = '';
   document.getElementById('revTags').value = '';
   document.getElementById('revNote').value = '';
   document.getElementById('revPinQuick').checked = false;
+  window.toggleReviewExtras(false);
   window.clearReceiptDraft();
   window.toggleReviewPerson();
   document.getElementById('reviewBox').classList.remove('hidden');
@@ -2430,12 +2437,11 @@ window.editTx = function (id) {
     }
     revCat.value = tx.category;
   }
-  const revDate = document.getElementById('revDate');
-  if (revDate) revDate.value = toLocalDatetimeInputValue(tx.createdAt);
   document.getElementById('revPerson').value = tx.person || '';
   document.getElementById('revTags').value = (tx.tags || []).join(' ');
   document.getElementById('revNote').value = tx.note || '';
   document.getElementById('revPinQuick').checked = false;
+  window.toggleReviewExtras(Boolean((tx.tags && tx.tags.length) || tx.note));
   setReceiptDraftPreview(tx.receiptImg || '');
   window.toggleReviewPerson();
   document.getElementById('reviewBox').classList.remove('hidden');
@@ -2444,6 +2450,7 @@ window.editTx = function (id) {
 
 window.closeReviewBox = function () {
   window.clearReceiptDraft();
+  window.toggleReviewExtras(false);
   document.getElementById('reviewBox').classList.add('hidden');
 };
 
@@ -2454,8 +2461,6 @@ window.saveReviewedEntry = function () {
   const amount = parseFloat(document.getElementById('revAmount').value);
   const desc = document.getElementById('revDesc').value.trim() || 'معاملة';
   const category = document.getElementById('revCat').value;
-  const revDateVal = document.getElementById('revDate')?.value || '';
-  const createdAt = revDateVal ? parseLocalDatetimeInputValue(revDateVal) : new Date().toISOString();
   const person = document.getElementById('revPerson').value.trim();
   const tagsRaw = document.getElementById('revTags').value.trim();
   const tags = tagsRaw ? tagsRaw.split(/\s+/).map((t) => (t.startsWith('#') ? t : `#${t}`)) : [];
@@ -2477,7 +2482,7 @@ window.saveReviewedEntry = function () {
         if (!appState.voiceDict) appState.voiceDict = {};
         appState.voiceDict[oldKey] = desc;
       }
-      Object.assign(existing, { type, amount, desc, category, person, tags, note, receiptImg, createdAt });
+      Object.assign(existing, { type, amount, desc, category, person, tags, note, receiptImg });
     }
   } else {
     appState.transactions.unshift({
@@ -2493,7 +2498,7 @@ window.saveReviewedEntry = function () {
       note,
       receiptImg,
       addedBy: fund.member || 'أنا',
-      createdAt
+      createdAt: new Date().toISOString()
     });
   }
 

@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=69" />
+  <link rel="stylesheet" href="./styles.css?v=70" />
 </head>
 <body>
   <div class="container">
@@ -169,15 +169,15 @@
       <!-- Review / Edit Box -->
       <div class="review-box hidden" id="reviewBox">
         <div class="review-head">
-          <strong id="reviewBoxTitle">مراجعة المعاملة قبل الحفظ</strong>
+          <strong id="reviewBoxTitle">مراجعة المعاملة</strong>
           <button class="icon-btn" onclick="closeReviewBox()">✕</button>
         </div>
         <div class="ocr-loader-card hidden" id="receiptOcrLoader" role="status" aria-live="polite">
           <div class="ocr-loader-top">
             <span class="ocr-spinner" aria-hidden="true"></span>
             <div style="flex:1; min-width:0;">
-              <strong id="receiptOcrLoaderTitle" style="display:block; font-size:0.86rem;">جاري تحضير الصورة...</strong>
-              <small id="receiptOcrLoaderSub" style="color:var(--muted); font-size:0.74rem;">يرجى الانتظار لحظات حتى يتم استخراج المبلغ</small>
+              <strong id="receiptOcrLoaderTitle" style="display:block; font-size:0.84rem;">جاري تحضير الصورة...</strong>
+              <small id="receiptOcrLoaderSub" style="color:var(--muted); font-size:0.72rem;">يرجى الانتظار لحظات حتى يتم استخراج المبلغ</small>
             </div>
             <span id="receiptOcrLoaderPct" class="ocr-loader-pct">0%</span>
           </div>
@@ -186,7 +186,7 @@
           </div>
         </div>
         <input id="revEditId" type="hidden" />
-        <div class="review-grid">
+        <div class="review-grid review-grid-compact">
           <div>
             <label>النوع</label>
             <select id="revType" class="field-input" onchange="toggleReviewPerson()">
@@ -197,61 +197,62 @@
             </select>
           </div>
           <div>
-            <label>المبلغ (د.ع)</label>
-            <input id="revAmount" type="number" dir="ltr" inputmode="decimal" min="0" step="any" class="field-input" />
-            <div class="quick-amounts-row">
-              <button type="button" class="amt-chip" onclick="addQuickAmount(1000)">+1,000</button>
-              <button type="button" class="amt-chip" onclick="addQuickAmount(5000)">+5,000</button>
-              <button type="button" class="amt-chip" onclick="addQuickAmount(10000)">+10,000</button>
-              <button type="button" class="amt-chip" onclick="addQuickAmount(25000)">+25,000</button>
-              <button type="button" class="amt-chip" onclick="addQuickAmount(50000)">+50,000</button>
-            </div>
-          </div>
-          <div>
-            <label>الوصف</label>
-            <input id="revDesc" type="text" class="field-input" />
-          </div>
-          <div>
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
-              <label>الفئة</label>
-              <button type="button" class="link-mini-btn" onclick="openCategoriesModal()">+ إدارة الفئات</button>
-            </div>
+            <label>الفئة</label>
             <select id="revCat" class="field-input"></select>
           </div>
           <div>
-            <label>التاريخ والوقت</label>
-            <input id="revDate" type="datetime-local" dir="ltr" class="field-input" />
+            <label>المبلغ (د.ع)</label>
+            <input id="revAmount" type="number" dir="ltr" inputmode="decimal" min="0" step="any" class="field-input" placeholder="0" />
           </div>
-          <div id="revPersonWrap" class="hidden">
+          <div>
+            <label>الوصف</label>
+            <input id="revDesc" type="text" class="field-input" placeholder="مثال: تكسي، غداء" />
+          </div>
+          <div class="review-span-full quick-amounts-row compact-chips">
+            <button type="button" class="amt-chip" onclick="addQuickAmount(1000)">+1,000</button>
+            <button type="button" class="amt-chip" onclick="addQuickAmount(5000)">+5,000</button>
+            <button type="button" class="amt-chip" onclick="addQuickAmount(10000)">+10,000</button>
+            <button type="button" class="amt-chip" onclick="addQuickAmount(25000)">+25,000</button>
+            <button type="button" class="amt-chip" onclick="addQuickAmount(50000)">+50,000</button>
+          </div>
+          <div id="revPersonWrap" class="review-span-full hidden">
             <label>اسم الشخص (للدين)</label>
             <input id="revPerson" type="text" class="field-input" placeholder="مثال: علي" />
           </div>
-          <div>
-            <label>تاغات (مفصولة بمسافة)</label>
-            <input id="revTags" type="text" class="field-input" placeholder="#غداء #عمل" />
-          </div>
         </div>
-        <input id="revNote" type="text" class="field-input" placeholder="ملاحظة إضافية (اختياري)..." style="margin-top:8px;" />
-        <div style="margin-top:8px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <label class="icon-btn" style="cursor:pointer; font-size:0.78rem;">
-            إرفاق صورة الوصل / الفاتورة
-            <input id="revReceiptInput" type="file" accept="image/*" style="display:none;" onchange="handleReceiptSelect(event)" />
-          </label>
-          <div id="revReceiptPreviewWrap" class="hidden" style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-            <img id="revReceiptPreviewImg" src="" alt="معاينة الوصل" style="width:40px; height:40px; object-fit:cover; border-radius:8px; border:1px solid var(--border-hover); cursor:pointer;" onclick="viewDraftReceipt()" title="تكبير معاينة الوصل" />
-            <button type="button" class="icon-btn" style="padding:4px 8px; font-size:0.72rem;" onclick="rotateReceiptDraft(90)" title="تدوير الصورة 90 درجة">↻ تدوير</button>
-            <button type="button" id="revReceiptOcrBtn" class="icon-btn" style="padding:4px 10px; font-size:0.74rem; border-color:rgba(16,185,129,0.4); color:var(--accent);" onclick="retryReceiptOcr()">قراءة مجدداً (آلية أخرى)</button>
-            <button type="button" class="icon-btn" style="padding:4px 8px; font-size:0.72rem; color:var(--danger);" onclick="clearReceiptDraft()">إزالة</button>
+        <div id="revExtraFields" class="rev-extra-fields hidden">
+          <div class="review-grid review-grid-compact" style="margin-top:8px;">
+            <div>
+              <label>تاغات</label>
+              <input id="revTags" type="text" class="field-input" placeholder="#غداء #عمل" />
+            </div>
+            <div>
+              <label>ملاحظة</label>
+              <input id="revNote" type="text" class="field-input" placeholder="اختياري..." />
+            </div>
           </div>
-          <span id="revReceiptOcrStatus" class="hidden" style="font-size:0.76rem; color:var(--muted); width:100%;"></span>
-          <div id="revReceiptOcrCandidates" class="quick-amounts-row hidden" style="width:100%;"></div>
-        </div>
-        <div class="review-actions" style="justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-          <label class="toggle-inline">
+          <label class="toggle-inline" style="margin-top:8px; font-size:0.78rem;">
             <input type="checkbox" id="revPinQuick" />
             <span>تثبيت كزر مصروف سريع متكرر</span>
           </label>
-          <button class="primary-btn" onclick="saveReviewedEntry()">حفظ المعاملة</button>
+        </div>
+        <div id="revReceiptPreviewWrap" class="hidden" style="margin-top:8px; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+          <img id="revReceiptPreviewImg" src="" alt="معاينة الوصل" style="width:38px; height:38px; object-fit:cover; border-radius:8px; border:1px solid var(--border-hover); cursor:pointer;" onclick="viewDraftReceipt()" title="تكبير معاينة الوصل" />
+          <button type="button" class="icon-btn" style="padding:4px 8px; font-size:0.72rem;" onclick="rotateReceiptDraft(90)" title="تدوير الصورة 90 درجة">↻ تدوير</button>
+          <button type="button" id="revReceiptOcrBtn" class="icon-btn" style="padding:4px 9px; font-size:0.72rem; border-color:rgba(16,185,129,0.4); color:var(--accent);" onclick="retryReceiptOcr()">قراءة مجدداً</button>
+          <button type="button" class="icon-btn" style="padding:4px 8px; font-size:0.72rem; color:var(--danger);" onclick="clearReceiptDraft()">إزالة</button>
+        </div>
+        <span id="revReceiptOcrStatus" class="hidden" style="display:block; margin-top:6px; font-size:0.74rem; color:var(--muted);"></span>
+        <div id="revReceiptOcrCandidates" class="quick-amounts-row hidden" style="margin-top:6px;"></div>
+        <div class="review-actions" style="justify-content:space-between; align-items:center; gap:6px; margin-top:10px;">
+          <div style="display:flex; align-items:center; gap:6px;">
+            <label class="icon-btn" style="cursor:pointer; padding:6px 10px; font-size:0.76rem;">
+              وصل
+              <input id="revReceiptInput" type="file" accept="image/*" style="display:none;" onchange="handleReceiptSelect(event)" />
+            </label>
+            <button type="button" id="revExtrasToggleBtn" class="icon-btn" style="padding:6px 10px; font-size:0.76rem;" onclick="toggleReviewExtras()">تفاصيل ▾</button>
+          </div>
+          <button class="primary-btn" style="padding:8px 18px;" onclick="saveReviewedEntry()">حفظ</button>
         </div>
       </div>
     </section>
@@ -802,7 +803,7 @@
 
   <canvas id="statementCanvas" style="display:none;"></canvas>
   <div class="toast" id="toast">تم الحفظ</div>
-  <script type="module" src="./firebase-cloud.js?v=69"></script>
-  <script src="./app.js?v=69"></script>
+  <script type="module" src="./firebase-cloud.js?v=70"></script>
+  <script src="./app.js?v=70"></script>
 </body>
 </html>

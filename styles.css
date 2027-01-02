@@ -493,8 +493,8 @@ body.light .primary-btn {
 }
 
 .review-box {
-  margin-top: 14px;
-  padding: 14px;
+  margin-top: 12px;
+  padding: 12px;
   border-radius: 14px;
   background: var(--surface-elevated);
   border: 1px solid var(--border-hover);
@@ -504,21 +504,48 @@ body.light .primary-btn {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .review-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.review-span-full {
+  grid-column: 1 / -1;
 }
 
 .review-grid label {
   display: block;
-  font-size: 0.76rem;
+  font-size: 0.72rem;
   color: var(--muted);
-  margin-bottom: 4px;
+  margin-bottom: 3px;
   font-weight: 700;
+}
+
+.review-grid .field-input {
+  padding: 7px 10px;
+  font-size: 0.84rem;
+}
+
+.compact-chips {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  margin-top: 2px;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.compact-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.compact-chips .amt-chip {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  font-size: 0.72rem;
 }
 
 .field-input {
@@ -534,7 +561,7 @@ body.light .primary-btn {
 }
 
 .review-actions {
-  margin-top: 12px;
+  margin-top: 10px;
   display: flex;
   justify-content: flex-end;
 }

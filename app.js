@@ -23,8 +23,8 @@ function defaultState() {
   return {
     activeFundId: 'f_home',
     funds: [
-      { id: 'f_home', name: 'مصاريف البيت', member: 'أنا', budget: 0, payday: 0, salaryAmount: 0, autoAddSalary: false, lastSalaryCycleKey: '' },
-      { id: 'f_work', name: 'العمل', member: 'أنا', budget: 0, payday: 0, salaryAmount: 0, autoAddSalary: false, lastSalaryCycleKey: '' }
+      { id: 'f_home', name: 'مصاريف البيت', member: 'أنا', budget: 0, payday: 0, salaryAmount: 0, autoAddSalary: false, lastSalaryCycleKey: '', categoryBudgets: {} },
+      { id: 'f_work', name: 'العمل', member: 'أنا', budget: 0, payday: 0, salaryAmount: 0, autoAddSalary: false, lastSalaryCycleKey: '', categoryBudgets: {} }
     ],
     quickPins: [],
     transactions: [],
@@ -33,6 +33,7 @@ function defaultState() {
     bills: [],
     installments: [],
     notes: [],
+    customCategories: [],
     voiceDict: {},
     catMemory: {}
   };
@@ -63,7 +64,8 @@ function loadState() {
             salaryAmount: Number(f.salaryAmount) || 0,
             autoAddSalary: !!f.autoAddSalary,
             lastSalaryCycleKey: f.lastSalaryCycleKey || '',
-            isShared: !!f.isShared
+            isShared: !!f.isShared,
+            categoryBudgets: (f.categoryBudgets && typeof f.categoryBudgets === 'object') ? f.categoryBudgets : {}
           })),
           quickPins: Array.isArray(parsed.quickPins) ? parsed.quickPins : [],
           transactions: Array.isArray(parsed.transactions) ? parsed.transactions : [],
@@ -72,6 +74,7 @@ function loadState() {
           bills: Array.isArray(parsed.bills) ? parsed.bills : [],
           installments: Array.isArray(parsed.installments) ? parsed.installments : [],
           notes: Array.isArray(parsed.notes) ? parsed.notes : [],
+          customCategories: Array.isArray(parsed.customCategories) ? parsed.customCategories : [],
           voiceDict: (parsed.voiceDict && typeof parsed.voiceDict === 'object') ? parsed.voiceDict : {},
           catMemory: (parsed.catMemory && typeof parsed.catMemory === 'object') ? parsed.catMemory : {}
         };
@@ -144,7 +147,8 @@ window.__applyCloudState = function (data, mergeLocal = false) {
     salaryAmount: Number(f.salaryAmount) || 0,
     autoAddSalary: !!f.autoAddSalary,
     lastSalaryCycleKey: f.lastSalaryCycleKey || '',
-    isShared: !!f.isShared
+    isShared: !!f.isShared,
+    categoryBudgets: (f.categoryBudgets && typeof f.categoryBudgets === 'object') ? f.categoryBudgets : {}
   }));
 
   if (!mergeLocal) {
@@ -158,6 +162,7 @@ window.__applyCloudState = function (data, mergeLocal = false) {
       bills: Array.isArray(data.bills) ? data.bills : [],
       installments: Array.isArray(data.installments) ? data.installments : [],
       notes: Array.isArray(data.notes) ? data.notes : [],
+      customCategories: Array.isArray(data.customCategories) ? data.customCategories : [],
       voiceDict: (data.voiceDict && typeof data.voiceDict === 'object') ? data.voiceDict : {},
       catMemory: (data.catMemory && typeof data.catMemory === 'object') ? data.catMemory : {}
     };
@@ -188,6 +193,11 @@ window.__applyCloudState = function (data, mergeLocal = false) {
   const mInst = mergeById(data.installments, localSnap.installments);
   const mNotes = mergeById(data.notes, localSnap.notes);
 
+  const cloudCustomCats = Array.isArray(data.customCategories) ? data.customCategories : [];
+  const localCustomCats = Array.isArray(localSnap.customCategories) ? localSnap.customCategories : [];
+  const mergedCustomCats = Array.from(new Set([...cloudCustomCats, ...localCustomCats]));
+  const customCatsChanged = mergedCustomCats.length > cloudCustomCats.length;
+
   const cloudVoiceDict = (data.voiceDict && typeof data.voiceDict === 'object') ? data.voiceDict : {};
   const localVoiceDict = (localSnap.voiceDict && typeof localSnap.voiceDict === 'object') ? localSnap.voiceDict : {};
   const voiceDictChanged = Object.keys(localVoiceDict).some((k) => !Object.prototype.hasOwnProperty.call(cloudVoiceDict, k));
@@ -199,7 +209,7 @@ window.__applyCloudState = function (data, mergeLocal = false) {
   const mergedChanged = Boolean(
     mFunds.added || mQuick.added || mTx.added || mArch.added ||
     mGoals.added || mBills.added || mInst.added || mNotes.added ||
-    voiceDictChanged || catMemChanged
+    customCatsChanged || voiceDictChanged || catMemChanged
   );
 
   appState = {
@@ -212,6 +222,7 @@ window.__applyCloudState = function (data, mergeLocal = false) {
     bills: mBills.list,
     installments: mInst.list,
     notes: mNotes.list,
+    customCategories: mergedCustomCats,
     voiceDict: { ...localVoiceDict, ...cloudVoiceDict },
     catMemory: { ...localCatMem, ...cloudCatMem }
   };
@@ -1645,15 +1656,104 @@ window.instantSmartSave = function (fromVoice = false) {
   }
 };
 
+function getAllCategories() {
+  const custom = Array.isArray(appState.customCategories) ? appState.customCategories : [];
+  return Array.from(new Set([...CATEGORIES, ...custom.filter((c) => typeof c === 'string' && c.trim())]));
+}
+
+function toLocalDatetimeInputValue(dateOrIso) {
+  const d = dateOrIso ? new Date(dateOrIso) : new Date();
+  const valid = Number.isNaN(d.getTime()) ? new Date() : d;
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${valid.getFullYear()}-${pad(valid.getMonth() + 1)}-${pad(valid.getDate())}T${pad(valid.getHours())}:${pad(valid.getMinutes())}`;
+}
+
+function parseLocalDatetimeInputValue(val) {
+  if (!val) return new Date().toISOString();
+  const d = new Date(val);
+  return Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
+}
+
 function populateCategorySelects() {
+  const allCats = getAllCategories();
   const revCat = document.getElementById('revCat');
   const filterCat = document.getElementById('txCatFilter');
   if (revCat) {
-    revCat.innerHTML = CATEGORIES.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+    const prev = revCat.value;
+    revCat.innerHTML = allCats.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+    if (prev && allCats.includes(prev)) revCat.value = prev;
   }
   if (filterCat) {
-    filterCat.innerHTML = `<option value="all">كل الفئات</option>` + CATEGORIES.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+    const prevF = filterCat.value || 'all';
+    filterCat.innerHTML = `<option value="all">كل الفئات</option>` + allCats.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+    if (prevF === 'all' || allCats.includes(prevF)) filterCat.value = prevF;
   }
+}
+
+window.openCategoriesModal = function () {
+  renderCustomCategoriesList();
+  window.openModal('categoriesModal');
+};
+
+function renderCustomCategoriesList() {
+  const box = document.getElementById('customCategoriesList');
+  if (!box) return;
+  const custom = Array.isArray(appState.customCategories) ? appState.customCategories : [];
+  const builtInHtml = CATEGORIES.map((c) => `<span class="cat-manage-chip" style="opacity:0.78;">${escapeHtml(c)}</span>`).join('');
+  const customHtml = custom.map((c) => `
+    <span class="cat-manage-chip" style="border-color:rgba(16,185,129,0.4);">
+      <span>${escapeHtml(c)}</span>
+      <button type="button" onclick="deleteCustomCategory('${escapeHtml(c).replace(/'/g, "\\'")}')" title="حذف الفئة">✕</button>
+    </span>
+  `).join('');
+  box.innerHTML = customHtml + builtInHtml;
+}
+
+window.addCustomCategory = function () {
+  const inp = document.getElementById('newCategoryInput');
+  const name = (inp?.value || '').trim();
+  if (!name) {
+    showToast('أدخل اسم الفئة أولاً');
+    return;
+  }
+  if (getAllCategories().includes(name)) {
+    showToast('هذه الفئة موجودة مسبقاً');
+    return;
+  }
+  if (!Array.isArray(appState.customCategories)) appState.customCategories = [];
+  appState.customCategories.push(name);
+  saveState();
+  if (inp) inp.value = '';
+  populateCategorySelects();
+  const revCat = document.getElementById('revCat');
+  if (revCat) revCat.value = name;
+  renderCustomCategoriesList();
+  renderStats();
+  showToast(`تمت إضافة فئة: ${name}`);
+};
+
+window.deleteCustomCategory = function (name) {
+  if (!Array.isArray(appState.customCategories)) return;
+  appState.customCategories = appState.customCategories.filter((c) => c !== name);
+  saveState();
+  populateCategorySelects();
+  renderCustomCategoriesList();
+  renderStats();
+  showToast(`تم حذف الفئة: ${name}`);
+};
+
+function checkCategoryBudgetAlert(fund, category, type) {
+  if (type !== 'expense' || !fund || !fund.categoryBudgets) return '';
+  const cap = Number(fund.categoryBudgets[category]) || 0;
+  if (cap <= 0) return '';
+  const sum = computeFundSummary(fund.id);
+  const spent = sum.list
+    .filter((t) => t.type === 'expense' && t.category === category)
+    .reduce((s, t) => s + t.amount, 0);
+  const pct = Math.round((spent / cap) * 100);
+  if (pct >= 100) return `تنبيه: تجاوزت سقف فئة "${category}" (${formatIQD(spent)} / ${formatIQD(cap)})`;
+  if (pct >= 80) return `تنبيه: وصلت ${pct}% من سقف فئة "${category}"`;
+  return '';
 }
 
 window.toggleReviewPerson = function () {
@@ -1674,6 +1774,8 @@ window.parseAndReview = function () {
   document.getElementById('revAmount').value = parsed.amount || '';
   document.getElementById('revDesc').value = parsed.desc;
   document.getElementById('revCat').value = parsed.category;
+  const revDate = document.getElementById('revDate');
+  if (revDate) revDate.value = toLocalDatetimeInputValue();
   document.getElementById('revPerson').value = parsed.person || '';
   document.getElementById('revTags').value = '';
   document.getElementById('revNote').value = '';
@@ -2299,6 +2401,8 @@ window.openManualEntry = function () {
   document.getElementById('revAmount').value = '';
   document.getElementById('revDesc').value = '';
   document.getElementById('revCat').value = CATEGORIES[0];
+  const revDate = document.getElementById('revDate');
+  if (revDate) revDate.value = toLocalDatetimeInputValue();
   document.getElementById('revPerson').value = '';
   document.getElementById('revTags').value = '';
   document.getElementById('revNote').value = '';
@@ -2316,7 +2420,18 @@ window.editTx = function (id) {
   document.getElementById('revType').value = tx.type;
   document.getElementById('revAmount').value = tx.amount;
   document.getElementById('revDesc').value = tx.desc;
-  document.getElementById('revCat').value = tx.category;
+  const revCat = document.getElementById('revCat');
+  if (revCat) {
+    if (tx.category && !Array.from(revCat.options).some((o) => o.value === tx.category)) {
+      const opt = document.createElement('option');
+      opt.value = tx.category;
+      opt.textContent = tx.category;
+      revCat.appendChild(opt);
+    }
+    revCat.value = tx.category;
+  }
+  const revDate = document.getElementById('revDate');
+  if (revDate) revDate.value = toLocalDatetimeInputValue(tx.createdAt);
   document.getElementById('revPerson').value = tx.person || '';
   document.getElementById('revTags').value = (tx.tags || []).join(' ');
   document.getElementById('revNote').value = tx.note || '';
@@ -2339,6 +2454,8 @@ window.saveReviewedEntry = function () {
   const amount = parseFloat(document.getElementById('revAmount').value);
   const desc = document.getElementById('revDesc').value.trim() || 'معاملة';
   const category = document.getElementById('revCat').value;
+  const revDateVal = document.getElementById('revDate')?.value || '';
+  const createdAt = revDateVal ? parseLocalDatetimeInputValue(revDateVal) : new Date().toISOString();
   const person = document.getElementById('revPerson').value.trim();
   const tagsRaw = document.getElementById('revTags').value.trim();
   const tags = tagsRaw ? tagsRaw.split(/\s+/).map((t) => (t.startsWith('#') ? t : `#${t}`)) : [];
@@ -2360,7 +2477,7 @@ window.saveReviewedEntry = function () {
         if (!appState.voiceDict) appState.voiceDict = {};
         appState.voiceDict[oldKey] = desc;
       }
-      Object.assign(existing, { type, amount, desc, category, person, tags, note, receiptImg });
+      Object.assign(existing, { type, amount, desc, category, person, tags, note, receiptImg, createdAt });
     }
   } else {
     appState.transactions.unshift({
@@ -2376,9 +2493,11 @@ window.saveReviewedEntry = function () {
       note,
       receiptImg,
       addedBy: fund.member || 'أنا',
-      createdAt: new Date().toISOString()
+      createdAt
     });
   }
+
+  appState.transactions.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
 
   // Learn user's preferred category for this description (#6)
   if (type === 'expense' && desc && category) {
@@ -2400,7 +2519,8 @@ window.saveReviewedEntry = function () {
   window.closeReviewBox();
   renderAll();
   triggerHaptic(12);
-  showToast(editId ? 'تم تحديث المعاملة' : 'تم حفظ المعاملة');
+  const catAlert = checkCategoryBudgetAlert(fund, category, type);
+  showToast(catAlert || (editId ? 'تم تحديث المعاملة' : 'تم حفظ المعاملة'));
 };
 
 window.deleteTx = function (id) {
@@ -2960,7 +3080,17 @@ window.createFund = function () {
   const member = document.getElementById('newFundMember').value.trim() || 'أنا';
   if (!name) { showToast('أدخل اسم الصندوق'); return; }
   const id = 'f_' + Date.now();
-  appState.funds.push({ id, name, member, budget });
+  appState.funds.push({
+    id,
+    name,
+    member,
+    budget,
+    payday: 0,
+    salaryAmount: 0,
+    autoAddSalary: false,
+    lastSalaryCycleKey: '',
+    categoryBudgets: {}
+  });
   appState.activeFundId = id;
   saveState();
   document.getElementById('newFundName').value = '';
@@ -3026,10 +3156,136 @@ window.clearTxFilters = function () {
 };
 
 let lastTopTxId = null;
+let txBulkMode = false;
+let selectedTxIds = new Set();
+let lastFilteredTxIds = [];
+
+function updateBulkActionBar() {
+  const bar = document.getElementById('txBulkBar');
+  const toggleBtn = document.getElementById('txBulkToggleBtn');
+  const countEl = document.getElementById('txBulkCount');
+  const targetSel = document.getElementById('txBulkTargetFund');
+  if (toggleBtn) toggleBtn.classList.toggle('active', txBulkMode);
+  if (!bar) return;
+  bar.classList.toggle('hidden', !txBulkMode);
+  if (countEl) countEl.textContent = `المحدد: ${selectedTxIds.size}`;
+  if (targetSel && txBulkMode) {
+    const otherFunds = (appState.funds || []).filter((f) => f.id !== appState.activeFundId);
+    targetSel.innerHTML = otherFunds.length
+      ? otherFunds.map((f) => `<option value="${escapeHtml(f.id)}">نقل إلى: ${escapeHtml(f.name)}</option>`).join('')
+      : '<option value="">لا يوجد صندوق آخر</option>';
+  }
+}
+
+window.toggleTxBulkMode = function (forceVal) {
+  txBulkMode = typeof forceVal === 'boolean' ? forceVal : !txBulkMode;
+  if (!txBulkMode) selectedTxIds.clear();
+  updateBulkActionBar();
+  window.renderTransactions();
+};
+
+window.toggleTxSelection = function (id) {
+  if (!id) return;
+  if (selectedTxIds.has(id)) selectedTxIds.delete(id);
+  else selectedTxIds.add(id);
+  updateBulkActionBar();
+  window.renderTransactions();
+};
+
+window.selectAllFilteredTx = function () {
+  if (!lastFilteredTxIds.length) return;
+  const allSelected = lastFilteredTxIds.every((id) => selectedTxIds.has(id));
+  if (allSelected) {
+    selectedTxIds.clear();
+  } else {
+    lastFilteredTxIds.forEach((id) => selectedTxIds.add(id));
+  }
+  updateBulkActionBar();
+  window.renderTransactions();
+};
+
+window.bulkDeleteSelectedTx = function () {
+  if (!selectedTxIds.size) {
+    showToast('اختر معاملة واحدة على الأقل');
+    return;
+  }
+  const n = selectedTxIds.size;
+  appState.transactions = appState.transactions.filter((t) => !selectedTxIds.has(t.id));
+  selectedTxIds.clear();
+  txBulkMode = false;
+  saveState();
+  renderAll();
+  triggerHaptic(18);
+  showToast(`تم حذف ${n} معاملات`);
+};
+
+window.bulkMoveSelectedTx = function () {
+  if (!selectedTxIds.size) {
+    showToast('اختر معاملة واحدة على الأقل');
+    return;
+  }
+  const targetId = document.getElementById('txBulkTargetFund')?.value;
+  if (!targetId) {
+    showToast('أنشئ صندوقاً آخر أولاً لنقل المعاملات إليه');
+    return;
+  }
+  const targetFund = appState.funds.find((f) => f.id === targetId);
+  let moved = 0;
+  for (const t of appState.transactions) {
+    if (selectedTxIds.has(t.id)) {
+      t.fundId = targetId;
+      moved++;
+    }
+  }
+  selectedTxIds.clear();
+  txBulkMode = false;
+  saveState();
+  renderAll();
+  showToast(`تم نقل ${moved} معاملات إلى "${targetFund?.name || 'الصندوق'}"`);
+};
+
+window.openReceiptsGallery = function () {
+  const s = document.getElementById('receiptGallerySearch');
+  if (s) s.value = '';
+  renderReceiptsGallery();
+  window.openModal('receiptsGalleryModal');
+};
+
+window.renderReceiptsGallery = function () {
+  const grid = document.getElementById('receiptsGalleryGrid');
+  if (!grid) return;
+  const fund = getActiveFund();
+  const q = (document.getElementById('receiptGallerySearch')?.value || '').trim().toLowerCase();
+  const items = appState.transactions.filter((t) => {
+    if (t.fundId !== fund.id || !t.receiptImg) return false;
+    if (!q) return true;
+    return `${t.desc || ''} ${t.category || ''} ${t.note || ''} ${t.amount}`.toLowerCase().includes(q);
+  });
+  if (!items.length) {
+    grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1;">لا توجد صور وصلات أو فواتير محفوظة في هذا الصندوق.</div>';
+    return;
+  }
+  grid.innerHTML = items.map((t) => {
+    const dt = new Date(t.createdAt).toLocaleDateString('ar-IQ', { month: 'short', day: 'numeric' });
+    return `
+      <div class="receipt-gallery-card" onclick="viewTxReceipt('${escapeHtml(t.id)}')">
+        <img src="${escapeHtml(t.receiptImg)}" alt="${escapeHtml(t.desc)}" loading="lazy" />
+        <div class="receipt-gallery-info">
+          <h4>${escapeHtml(t.desc || 'وصل')}</h4>
+          <small>${formatIQD(t.amount)} · ${escapeHtml(dt)}</small>
+        </div>
+      </div>
+    `;
+  }).join('');
+};
 
 window.renderTransactions = function () {
   const fund = getActiveFund();
   const sum = computeFundSummary(fund.id);
+  const receiptCount = sum.list.filter((t) => !!t.receiptImg).length;
+  const galLbl = document.getElementById('txGalleryCountLabel');
+  if (galLbl) galLbl.textContent = receiptCount > 0 ? `الوصلات (${receiptCount})` : 'الوصلات';
+
   const query = (document.getElementById('txSearch')?.value || '').trim().toLowerCase();
   const typeFilter = document.getElementById('txTypeFilter')?.value || 'all';
   const dateFilter = document.getElementById('txDateFilter')?.value || 'all';
@@ -3069,6 +3325,9 @@ window.renderTransactions = function () {
     }
     return true;
   });
+
+  lastFilteredTxIds = filtered.map((t) => t.id);
+  updateBulkActionBar();
 
   const summaryBar = document.getElementById('txSearchSummary');
   const isFiltered = Boolean(query || hasDropdownFilters);
@@ -3152,11 +3411,17 @@ window.renderTransactions = function () {
     const tagsHtml = (t.tags || []).map((tg) => `<span class="tag-chip">${escapeHtml(tg)}</span>`).join('');
     const meta = getCategoryMeta(t.category, t.type);
     const animCls = (idx === 0 && isNewTop) ? ' tx-new' : '';
+    const isSel = txBulkMode && selectedTxIds.has(t.id);
+    const selCls = isSel ? ' tx-selected' : '';
+    const cardClick = txBulkMode
+      ? `toggleTxSelection('${escapeHtml(t.id)}')`
+      : `if(!event.target.closest('button')) this.classList.toggle('expanded')`;
     return `
       ${headerHtml}
-      <article class="tx-card${animCls}" data-tx-id="${escapeHtml(t.id)}" onclick="if(!event.target.closest('button')) this.classList.toggle('expanded')">
+      <article class="tx-card${animCls}${selCls}" data-tx-id="${escapeHtml(t.id)}" onclick="${cardClick}">
         <div class="tx-main-row">
           <div class="tx-start">
+            ${txBulkMode ? `<span class="tx-select-check" aria-hidden="true">${isSel ? '✓' : ''}</span>` : ''}
             <div class="tx-cat-icon ${meta.cls}" aria-hidden="true">${meta.icon}</div>
             <div class="tx-info">
               <h4>${escapeHtml(t.desc)} ${t.person ? `· <small style="color:var(--accent)">(${escapeHtml(t.person)})</small>` : ''}</h4>
@@ -3183,7 +3448,7 @@ window.renderTransactions = function () {
     `;
   }).join('');
 
-  attachTxSwipeHandlers(box);
+  if (!txBulkMode) attachTxSwipeHandlers(box);
 };
 
 function attachTxSwipeHandlers(container) {
@@ -3263,6 +3528,57 @@ function renderDebts() {
   }).join('');
 }
 
+const STATS_PALETTE = ['#10b981', '#6366f1', '#f59e0b', '#fb7185', '#06b6d4', '#a855f7', '#38bdf8', '#f97316', '#94a3b8'];
+
+function formatCompactIQD(num) {
+  const n = Math.round(Number(num) || 0);
+  if (n <= 0) return '0';
+  if (n >= 1000000) return `${(n / 1000000).toFixed(1).replace(/\.0$/, '')}م`;
+  if (n >= 1000) return `${Math.round(n / 1000)}ألف`;
+  return String(n);
+}
+
+window.filterByStatsCategory = function (cat) {
+  if (!cat) return;
+  const cf = document.getElementById('txCatFilter');
+  const tf = document.getElementById('txTypeFilter');
+  if (cf) cf.value = cat;
+  if (tf) tf.value = 'expense';
+  window.setTabByName('tx');
+  window.renderTransactions();
+  showToast(`عرض مصاريف فئة: ${cat}`);
+};
+
+window.openCategoryBudgetsModal = function () {
+  const fund = getActiveFund();
+  const caps = (fund && fund.categoryBudgets) || {};
+  const listEl = document.getElementById('catBudgetsInputsList');
+  if (listEl) {
+    listEl.innerHTML = getAllCategories().map((c) => `
+      <div class="cat-budget-row">
+        <span style="font-size:0.84rem; font-weight:700;">${escapeHtml(c)}</span>
+        <input type="number" min="0" step="any" dir="ltr" class="field-input cat-budget-inp" data-cat="${escapeHtml(c)}" value="${Number(caps[c]) > 0 ? Number(caps[c]) : ''}" placeholder="بدون حد" />
+      </div>
+    `).join('');
+  }
+  window.openModal('catBudgetsModal');
+};
+
+window.saveCategoryBudgets = function () {
+  const fund = getActiveFund();
+  const next = {};
+  document.querySelectorAll('#catBudgetsInputsList .cat-budget-inp').forEach((inp) => {
+    const cat = inp.dataset.cat;
+    const val = Math.max(0, parseFloat(inp.value) || 0);
+    if (cat && val > 0) next[cat] = val;
+  });
+  fund.categoryBudgets = next;
+  saveState();
+  window.closeModal('catBudgetsModal');
+  renderAll();
+  showToast('تم حفظ سقوف الفئات');
+};
+
 function renderStats() {
   const fund = getActiveFund();
   const expenses = appState.transactions.filter((t) => t.fundId === fund.id && t.type === 'expense');
@@ -3272,33 +3588,116 @@ function renderStats() {
     byCat[e.category] = (byCat[e.category] || 0) + e.amount;
     totalExp += e.amount;
   }
+  const caps = fund.categoryBudgets || {};
+  for (const [cat, cap] of Object.entries(caps)) {
+    if (Number(cap) > 0 && byCat[cat] === undefined) byCat[cat] = 0;
+  }
   const sortedCats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
 
-  const weekAgo = Date.now() - 7 * 24 * 3600 * 1000;
-  const weekExp = expenses.filter((e) => new Date(e.createdAt).getTime() >= weekAgo).reduce((s, e) => s + e.amount, 0);
+  // SVG Donut Chart
+  const radius = 64;
+  const circ = 2 * Math.PI * radius;
+  let offset = 0;
+  const activeSlices = sortedCats.filter(([, amt]) => amt > 0);
+  const donutCircles = totalExp > 0
+    ? activeSlices.map(([cat, amt], idx) => {
+        const color = STATS_PALETTE[idx % STATS_PALETTE.length];
+        const sliceLen = (amt / totalExp) * circ;
+        const circleHtml = `<circle cx="90" cy="90" r="${radius}" fill="none" stroke="${color}" stroke-width="22" stroke-dasharray="${sliceLen.toFixed(2)} ${Math.max(0, circ - sliceLen).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" style="cursor:pointer;" data-cat="${escapeHtml(cat)}" onclick="filterByStatsCategory(this.dataset.cat)"><title>${escapeHtml(cat)}: ${formatIQD(amt)}</title></circle>`;
+        offset += sliceLen;
+        return circleHtml;
+      }).join('')
+    : `<circle cx="90" cy="90" r="${radius}" fill="none" stroke="rgba(148,163,184,0.22)" stroke-width="22"></circle>`;
+
+  const legendHtml = sortedCats.length
+    ? sortedCats.map(([cat, amt], idx) => {
+        const color = STATS_PALETTE[idx % STATS_PALETTE.length];
+        const pct = totalExp ? Math.round((amt / totalExp) * 100) : 0;
+        const cap = Number(caps[cat]) || 0;
+        const capPct = cap > 0 ? Math.min(100, Math.round((amt / cap) * 100)) : 0;
+        const rawCapPct = cap > 0 ? Math.round((amt / cap) * 100) : 0;
+        const capColor = rawCapPct >= 100 ? 'var(--danger)' : (rawCapPct >= 80 ? 'var(--warn)' : '#10b981');
+        return `
+          <button type="button" class="stats-legend-item" data-cat="${escapeHtml(cat)}" onclick="filterByStatsCategory(this.dataset.cat)">
+            <div class="stats-legend-top">
+              <span><span class="stats-dot" style="background:${color};"></span>${escapeHtml(cat)} (${pct}%)</span>
+              <strong>${formatIQD(amt)}</strong>
+            </div>
+            ${cap > 0 ? `
+              <div style="font-size:0.7rem; color:${capColor}; margin-top:4px; display:flex; justify-content:space-between;">
+                <span>السقف: ${formatIQD(cap)}</span>
+                <span>${rawCapPct}%</span>
+              </div>
+              <div class="bar-track" style="height:5px; margin-top:3px;"><div class="bar-fill" style="width:${capPct}%; background:${capColor};"></div></div>
+            ` : ''}
+          </button>
+        `;
+      }).join('')
+    : '<p style="color:var(--muted); font-size:0.86rem;">لا توجد مصاريف لعرض الإحصاءات.</p>';
+
+  // 7-Day Daily Spending Bar Chart
+  const now = new Date();
+  const dayNames = ['أحد', 'إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
+  const days = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+    const startMs = d.getTime();
+    const endMs = startMs + 24 * 3600 * 1000;
+    const total = expenses
+      .filter((e) => {
+        const ms = new Date(e.createdAt).getTime();
+        return ms >= startMs && ms < endMs;
+      })
+      .reduce((s, e) => s + e.amount, 0);
+    days.push({ label: dayNames[d.getDay()], total, isToday: i === 0 });
+  }
+  const weekExp = days.reduce((s, d) => s + d.total, 0);
+  const maxDay = Math.max(1, ...days.map((d) => d.total));
+  const peakVal = Math.max(...days.map((d) => d.total));
+
+  const barsHtml = days.map((d) => {
+    const hPct = d.total > 0 ? Math.max(10, Math.round((d.total / maxDay) * 100)) : 4;
+    const cls = d.total > 0 && d.total === peakVal && !d.isToday ? ' peak' : (d.isToday ? ' today' : '');
+    return `
+      <div class="stats-7day-bar-col">
+        <span class="stats-7day-val">${formatCompactIQD(d.total)}</span>
+        <div class="stats-7day-track">
+          <div class="stats-7day-bar${cls}" style="height:${hPct}%;" title="${d.label}: ${formatIQD(d.total)}"></div>
+        </div>
+        <span class="stats-7day-day${d.isToday ? ' today' : ''}">${d.isToday ? 'اليوم' : d.label}</span>
+      </div>
+    `;
+  }).join('');
 
   document.getElementById('statsGrid').innerHTML = `
     <div class="panel-box">
-      <h3>المصاريف حسب الفئة</h3>
-      ${sortedCats.length ? sortedCats.map(([cat, amt]) => {
-        const pct = totalExp ? Math.round((amt / totalExp) * 100) : 0;
-        return `
-          <div class="bar-row">
-            <div class="bar-head"><span>${escapeHtml(cat)} (${pct}%)</span><span>${formatIQD(amt)}</span></div>
-            <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px;">
+        <h3 style="margin-bottom:0;">توزيع المصاريف حسب الفئة</h3>
+        <button type="button" class="icon-btn" style="padding:4px 9px; font-size:0.72rem;" onclick="openCategoryBudgetsModal()">+ سقف فئة</button>
+      </div>
+      <div class="stats-donut-wrap">
+        <div class="stats-donut-svg-box">
+          <svg viewBox="0 0 180 180" width="152" height="152" aria-label="رسم دائري لتوزيع المصاريف">
+            <g transform="rotate(-90 90 90)">
+              ${donutCircles}
+            </g>
+          </svg>
+          <div class="stats-donut-center">
+            <small>الإجمالي</small>
+            <strong>${formatCompactIQD(totalExp)}</strong>
           </div>
-        `;
-      }).join('') : '<p style="color:var(--muted); font-size:0.86rem;">لا توجد مصاريف لعرض الإحصاءات.</p>'}
+        </div>
+        <div class="stats-donut-legend">${legendHtml}</div>
+      </div>
+      <p style="font-size:0.72rem; color:var(--muted); margin-top:10px;">اضغط على أي فئة لعرض معاملاتها مباشرة.</p>
     </div>
     <div class="panel-box">
-      <h3>ملخص الأسبوع</h3>
-      <p style="font-size:0.9rem; color:var(--muted); line-height:1.9;">
-        إجمالي مصاريف آخر 7 أيام:<br>
-        <strong style="font-size:1.5rem; color:var(--danger);">${formatIQD(weekExp)}</strong>
+      <h3>صرف آخر 7 أيام</h3>
+      <p style="font-size:0.86rem; color:var(--muted); margin-bottom:6px;">
+        المجموع الأسبوعي: <strong style="font-size:1.15rem; color:var(--danger);">${formatIQD(weekExp)}</strong>
+        · عدد المعاملات: <strong>${expenses.length}</strong>
       </p>
-      <p style="font-size:0.85rem; color:var(--muted); margin-top:10px;">
-        عدد المعاملات المسجلة: <strong>${expenses.length}</strong>
-      </p>
+      <div class="stats-7day-chart">${barsHtml}</div>
     </div>
   `;
 }
@@ -4238,6 +4637,7 @@ function renderCommitmentsRadar() {
 }
 
 window.renderAll = function () {
+  populateCategorySelects();
   renderFundSelector();
   renderQuickPins();
   renderQuickNotes();
@@ -4359,6 +4759,10 @@ window.importJsonBackup = function (e) {
     try {
       const data = JSON.parse(reader.result);
       if (Array.isArray(data.funds) && Array.isArray(data.transactions)) {
+        if (!Array.isArray(data.customCategories)) data.customCategories = [];
+        data.funds.forEach((f) => {
+          if (!f.categoryBudgets || typeof f.categoryBudgets !== 'object') f.categoryBudgets = {};
+        });
         appState = data;
         saveState();
         renderAll();

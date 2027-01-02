@@ -267,13 +267,139 @@ async function copyTextSafe(text) {
   }
 }
 
-function showToast(msg) {
+let activeToastTimer = null;
+let activeToastUndo = null;
+
+function showToast(msg, undoFn = null) {
   const el = document.getElementById('toast');
   if (!el) return;
-  el.textContent = msg;
+  if (activeToastTimer) {
+    clearTimeout(activeToastTimer);
+    activeToastTimer = null;
+  }
+  activeToastUndo = typeof undoFn === 'function' ? undoFn : null;
+  if (activeToastUndo) {
+    el.innerHTML = `<span>${escapeHtml(msg)}</span><button type="button" class="toast-undo-btn" onclick="triggerToastUndo()">تراجع</button>`;
+    el.classList.add('has-undo');
+  } else {
+    el.textContent = msg;
+    el.classList.remove('has-undo');
+  }
   el.classList.add('show');
-  setTimeout(() => el.classList.remove('show'), 1800);
+  activeToastTimer = setTimeout(() => {
+    el.classList.remove('show', 'has-undo');
+    activeToastUndo = null;
+  }, activeToastUndo ? 5000 : 2100);
 }
+
+window.triggerToastUndo = function () {
+  const fn = activeToastUndo;
+  activeToastUndo = null;
+  if (activeToastTimer) {
+    clearTimeout(activeToastTimer);
+    activeToastTimer = null;
+  }
+  const el = document.getElementById('toast');
+  if (el) el.classList.remove('show', 'has-undo');
+  if (typeof fn === 'function') {
+    fn();
+    triggerHaptic(14);
+  }
+};
+
+function syncFloatingMicVisibility() {
+  if (typeof document === 'undefined' || !document.body) return;
+  const anyModalOpen = Array.from(document.querySelectorAll('.modal')).some((m) => !m.classList.contains('hidden'));
+  document.body.classList.toggle('modal-open', anyModalOpen);
+}
+
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  document.addEventListener('focusin', (e) => {
+    const tag = e?.target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+      document.body.classList.add('typing-input');
+    }
+  });
+  document.addEventListener('focusout', () => {
+    setTimeout(() => {
+      const tag = document.activeElement?.tagName;
+      if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+        document.body.classList.remove('typing-input');
+      }
+    }, 80);
+  });
+}
+
+let revThousandsMode = false;
+try { revThousandsMode = localStorage.getItem('mahfaztak_thousands') === '1'; } catch {}
+
+function evaluateAmountInput(raw, useThousands = revThousandsMode) {
+  let s = String(raw ?? '')
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+    .replace(/[,،\s]/g, '');
+  if (!s) return 0;
+  let val = 0;
+  if (/^[0-9.+\-*x×]+$/i.test(s)) {
+    const expr = s.replace(/[x×]/gi, '*');
+    const addTerms = expr.split(/(?=[+-])/);
+    let total = 0;
+    let valid = true;
+    for (const term of addTerms) {
+      if (!term) continue;
+      const sign = term.startsWith('-') ? -1 : 1;
+      const cleanTerm = term.replace(/^[+-]/, '');
+      const factors = cleanTerm.split('*');
+      let prod = 1;
+      for (const f of factors) {
+        const num = parseFloat(f);
+        if (!Number.isFinite(num)) { valid = false; break; }
+        prod *= num;
+      }
+      if (!valid) break;
+      total += sign * prod;
+    }
+    if (valid && Number.isFinite(total)) val = total;
+  } else {
+    const parsed = parseFloat(s);
+    if (Number.isFinite(parsed)) val = parsed;
+  }
+  if (val <= 0) return 0;
+  if (useThousands && val < 1000) val *= 1000;
+  return Math.round(val * 100) / 100;
+}
+
+window.toggleRevThousandsMode = function (forceVal) {
+  revThousandsMode = typeof forceVal === 'boolean' ? forceVal : !revThousandsMode;
+  try { localStorage.setItem('mahfaztak_thousands', revThousandsMode ? '1' : '0'); } catch {}
+  const btn = document.getElementById('revThousandsBtn');
+  if (btn) btn.classList.toggle('active', revThousandsMode);
+  window.updateRevAmountHint();
+};
+
+window.updateRevAmountHint = function () {
+  const btn = document.getElementById('revThousandsBtn');
+  if (btn) btn.classList.toggle('active', revThousandsMode);
+  const inp = document.getElementById('revAmount');
+  const hint = document.getElementById('revAmountHint');
+  if (!inp || !hint) return;
+  const raw = (inp.value || '').trim();
+  if (!raw) {
+    hint.classList.add('hidden');
+    hint.textContent = '';
+    return;
+  }
+  const resolved = evaluateAmountInput(raw, revThousandsMode);
+  const hasExpr = /[+\-*x×]/i.test(raw);
+  const scaled = revThousandsMode && resolved > 0 && parseFloat(raw) !== resolved;
+  if ((hasExpr || scaled) && resolved > 0) {
+    hint.textContent = `= ${formatIQD(resolved)}`;
+    hint.classList.remove('hidden');
+  } else {
+    hint.classList.add('hidden');
+    hint.textContent = '';
+  }
+};
 
 function getActiveFund() {
   return appState.funds.find((f) => f.id === appState.activeFundId) || appState.funds[0];
@@ -1623,10 +1749,13 @@ window.instantSmartSave = function (fromVoice = false) {
 
   const fund = getActiveFund();
   const nowIso = new Date().toISOString();
+  const createdIds = [];
   for (let i = parsedItems.length - 1; i >= 0; i--) {
     const p = parsedItems[i];
+    const newId = 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5);
+    createdIds.push(newId);
     appState.transactions.unshift({
-      id: 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+      id: newId,
       fundId: fund.id,
       type: p.type,
       amount: p.amount,
@@ -1646,13 +1775,21 @@ window.instantSmartSave = function (fromVoice = false) {
   window.closeReviewBox();
   window.renderAll();
 
+  const undoCreated = () => {
+    const idSet = new Set(createdIds);
+    appState.transactions = appState.transactions.filter((t) => !idSet.has(t.id));
+    saveState();
+    window.renderAll();
+    showToast('تم التراجع عن التسجيل');
+  };
+
   if (parsedItems.length === 1) {
     const p = parsedItems[0];
     const typeAr = { income: 'دخل', expense: 'مصروف', lent: 'قرض', borrowed: 'دين' }[p.type] || 'معاملة';
-    showToast(`تم تسجيل ${typeAr}: ${p.desc} (${formatIQD(p.amount)})`);
+    showToast(`تم تسجيل ${typeAr}: ${p.desc} (${formatIQD(p.amount)})`, undoCreated);
   } else {
     const total = parsedItems.reduce((s, p) => s + p.amount, 0);
-    showToast(`تم تسجيل ${parsedItems.length} معاملات (المجموع: ${formatIQD(total)})`);
+    showToast(`تم تسجيل ${parsedItems.length} معاملات (المجموع: ${formatIQD(total)})`, undoCreated);
   }
 };
 
@@ -1791,6 +1928,8 @@ window.parseAndReview = function () {
   window.clearReceiptDraft();
   window.toggleReviewPerson();
   document.getElementById('reviewBox').classList.remove('hidden');
+  window.updateRevAmountHint();
+  syncFloatingMicVisibility();
 };
 
 let draftReceiptImg = '';
@@ -2417,6 +2556,8 @@ window.openManualEntry = function () {
   window.clearReceiptDraft();
   window.toggleReviewPerson();
   document.getElementById('reviewBox').classList.remove('hidden');
+  window.updateRevAmountHint();
+  syncFloatingMicVisibility();
 };
 
 window.editTx = function (id) {
@@ -2445,20 +2586,22 @@ window.editTx = function (id) {
   setReceiptDraftPreview(tx.receiptImg || '');
   window.toggleReviewPerson();
   document.getElementById('reviewBox').classList.remove('hidden');
-  document.getElementById('reviewBox').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  window.updateRevAmountHint();
+  syncFloatingMicVisibility();
 };
 
 window.closeReviewBox = function () {
   window.clearReceiptDraft();
   window.toggleReviewExtras(false);
   document.getElementById('reviewBox').classList.add('hidden');
+  syncFloatingMicVisibility();
 };
 
 window.saveReviewedEntry = function () {
   const fund = getActiveFund();
   const editId = document.getElementById('revEditId').value;
   const type = document.getElementById('revType').value;
-  const amount = parseFloat(document.getElementById('revAmount').value);
+  const amount = evaluateAmountInput(document.getElementById('revAmount').value);
   const desc = document.getElementById('revDesc').value.trim() || 'معاملة';
   const category = document.getElementById('revCat').value;
   const person = document.getElementById('revPerson').value.trim();
@@ -2473,9 +2616,11 @@ window.saveReviewedEntry = function () {
     return;
   }
 
+  let undoFn = null;
   if (editId) {
     const existing = appState.transactions.find((t) => t.id === editId);
     if (existing) {
+      const prevSnap = { ...existing, tags: [...(existing.tags || [])] };
       const oldKey = normalizeArabic(existing.desc || '').toLowerCase().trim();
       const newDescClean = normalizeArabic(desc).toLowerCase().trim();
       if (oldKey && newDescClean && oldKey !== newDescClean && oldKey.split(/\s+/).length <= 3 && newDescClean.split(/\s+/).length <= 3) {
@@ -2483,10 +2628,18 @@ window.saveReviewedEntry = function () {
         appState.voiceDict[oldKey] = desc;
       }
       Object.assign(existing, { type, amount, desc, category, person, tags, note, receiptImg });
+      undoFn = () => {
+        const cur = appState.transactions.find((t) => t.id === editId);
+        if (cur) Object.assign(cur, prevSnap);
+        saveState();
+        renderAll();
+        showToast('تم التراجع عن التعديل');
+      };
     }
   } else {
+    const newId = 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5);
     appState.transactions.unshift({
-      id: 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+      id: newId,
       fundId: fund.id,
       type,
       amount,
@@ -2500,6 +2653,12 @@ window.saveReviewedEntry = function () {
       addedBy: fund.member || 'أنا',
       createdAt: new Date().toISOString()
     });
+    undoFn = () => {
+      appState.transactions = appState.transactions.filter((t) => t.id !== newId);
+      saveState();
+      renderAll();
+      showToast('تم التراجع عن الحفظ');
+    };
   }
 
   appState.transactions.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
@@ -2525,30 +2684,44 @@ window.saveReviewedEntry = function () {
   renderAll();
   triggerHaptic(12);
   const catAlert = checkCategoryBudgetAlert(fund, category, type);
-  showToast(catAlert || (editId ? 'تم تحديث المعاملة' : 'تم حفظ المعاملة'));
+  showToast(catAlert || (editId ? 'تم تحديث المعاملة' : 'تم حفظ المعاملة'), undoFn);
 };
 
 window.deleteTx = function (id) {
-  appState.transactions = appState.transactions.filter((t) => t.id !== id);
+  const idx = appState.transactions.findIndex((t) => t.id === id);
+  if (idx === -1) return;
+  const removed = appState.transactions[idx];
+  appState.transactions.splice(idx, 1);
   saveState();
   renderAll();
   triggerHaptic(16);
-  showToast('تم الحذف');
+  showToast('تم الحذف', () => {
+    appState.transactions.splice(Math.min(idx, appState.transactions.length), 0, removed);
+    saveState();
+    renderAll();
+    showToast('تم استرجاع المعاملة');
+  });
 };
 
 window.repeatTx = function (id) {
   const src = appState.transactions.find((t) => t.id === id);
   if (!src) return;
+  const repId = 'tx_rep_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5);
   appState.transactions.unshift({
     ...src,
-    id: 'tx_rep_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+    id: repId,
     paidAmount: 0,
     createdAt: new Date().toISOString()
   });
   saveState();
   renderAll();
   triggerHaptic(12);
-  showToast(`تم تكرار "${src.desc}" (${formatIQD(src.amount)})`);
+  showToast(`تم تكرار "${src.desc}" (${formatIQD(src.amount)})`, () => {
+    appState.transactions = appState.transactions.filter((t) => t.id !== repId);
+    saveState();
+    renderAll();
+    showToast('تم التراجع عن التكرار');
+  });
 };
 
 // --- QUICK RECURRING PINS ---
@@ -2556,8 +2729,9 @@ window.triggerQuickPin = function (id) {
   const qp = appState.quickPins.find((q) => q.id === id);
   if (!qp) return;
   const fund = getActiveFund();
+  const newId = 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5);
   appState.transactions.unshift({
-    id: 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+    id: newId,
     fundId: fund.id,
     type: qp.type,
     amount: qp.amount,
@@ -2572,7 +2746,12 @@ window.triggerQuickPin = function (id) {
   });
   saveState();
   renderAll();
-  showToast(`تم تسجيل "${qp.desc}" (${formatIQD(qp.amount)})`);
+  showToast(`تم تسجيل "${qp.desc}" (${formatIQD(qp.amount)})`, () => {
+    appState.transactions = appState.transactions.filter((t) => t.id !== newId);
+    saveState();
+    renderAll();
+    showToast('تم التراجع عن التسجيل');
+  });
 };
 
 window.removeQuickPin = function (id, evt) {
@@ -2620,8 +2799,41 @@ window.triggerTimeShortcut = function (desc, amount, category) {
   document.getElementById('revAmount').value = amount || '';
   if (category) document.getElementById('revCat').value = category;
   document.getElementById('reviewBoxTitle').textContent = `اختصار سريع: ${desc}`;
+  window.updateRevAmountHint();
   document.getElementById('revAmount').focus();
 };
+
+function attachQuickShortcutHold(container) {
+  if (!container || typeof container.querySelectorAll !== 'function') return;
+  container.querySelectorAll('.time-shortcut-chip').forEach((btn) => {
+    let holdTimer = null;
+    let didHoldSave = false;
+    btn.addEventListener('pointerdown', () => {
+      didHoldSave = false;
+      holdTimer = setTimeout(() => {
+        didHoldSave = true;
+        const desc = btn.dataset.desc || '';
+        const amt = Number(btn.dataset.amt) || 0;
+        const cat = btn.dataset.cat || '';
+        if (desc && amt > 0) {
+          window.triggerAutoQuick(desc, amt, cat);
+        }
+      }, 420);
+    });
+    const cancelHold = () => {
+      if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+    };
+    btn.addEventListener('pointerup', cancelHold);
+    btn.addEventListener('pointercancel', cancelHold);
+    btn.addEventListener('click', (e) => {
+      if (didHoldSave) {
+        e.preventDefault();
+        e.stopPropagation();
+        didHoldSave = false;
+      }
+    });
+  });
+}
 
 function renderQuickPins() {
   const row = document.getElementById('quickPinsRow');
@@ -2670,13 +2882,14 @@ function renderQuickPins() {
     const k = normalizeArabic(it.desc).toLowerCase();
     const suggestedAmt = lastPriceByKey[k] || it.amount;
     return `
-      <button class="quick-pin-btn" style="border-color:rgba(16,185,129,0.28); background:rgba(16,185,129,0.06);" onclick="triggerTimeShortcut('${escapeHtml(it.desc)}', ${Number(suggestedAmt)}, '${escapeHtml(it.category)}')" title="اختصار مقترح (${escapeHtml(timeSlot.period)})">
+      <button class="quick-pin-btn time-shortcut-chip" data-desc="${escapeHtml(it.desc)}" data-amt="${Number(suggestedAmt)}" data-cat="${escapeHtml(it.category)}" style="border-color:rgba(16,185,129,0.28); background:rgba(16,185,129,0.06);" onclick="triggerTimeShortcut(this.dataset.desc, Number(this.dataset.amt), this.dataset.cat)" title="ضغطة للتعديل أو مطولاً للحفظ السريع (${escapeHtml(timeSlot.period)})">
         <span>${escapeHtml(it.desc)}</span>
       </button>
     `;
   }).join('');
 
   row.innerHTML = pinnedHtml + autoHtml + timeHtml;
+  attachQuickShortcutHold(row);
 }
 
 // --- QUICK FINANCIAL NOTES & REMINDERS (#6) ---
@@ -2797,8 +3010,9 @@ window.convertNoteToTx = function (id) {
 
 window.triggerAutoQuick = function (desc, amount, category) {
   const fund = getActiveFund();
+  const newId = 'tx_auto_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5);
   appState.transactions.unshift({
-    id: 'tx_auto_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+    id: newId,
     fundId: fund.id,
     type: 'expense',
     amount: Number(amount) || 0,
@@ -2814,7 +3028,12 @@ window.triggerAutoQuick = function (desc, amount, category) {
   saveState();
   renderAll();
   triggerHaptic(12);
-  showToast(`تم تسجيل "${desc}" (${formatIQD(amount)})`);
+  showToast(`تم تسجيل "${desc}" (${formatIQD(amount)})`, () => {
+    appState.transactions = appState.transactions.filter((t) => t.id !== newId);
+    saveState();
+    renderAll();
+    showToast('تم التراجع عن التسجيل');
+  });
 };
 
 window.updatePriceMemoryHint = function (rawText) {
@@ -3214,14 +3433,22 @@ window.bulkDeleteSelectedTx = function () {
     showToast('اختر معاملة واحدة على الأقل');
     return;
   }
-  const n = selectedTxIds.size;
+  const removedList = appState.transactions.filter((t) => selectedTxIds.has(t.id));
+  const n = removedList.length;
   appState.transactions = appState.transactions.filter((t) => !selectedTxIds.has(t.id));
   selectedTxIds.clear();
   txBulkMode = false;
   saveState();
   renderAll();
   triggerHaptic(18);
-  showToast(`تم حذف ${n} معاملات`);
+  showToast(`تم حذف ${n} معاملات`, () => {
+    appState.transactions = [...removedList, ...appState.transactions].sort(
+      (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+    );
+    saveState();
+    renderAll();
+    showToast(`تم استرجاع ${n} معاملات`);
+  });
 };
 
 window.bulkMoveSelectedTx = function () {
@@ -3444,6 +3671,13 @@ window.renderTransactions = function () {
   const isNewTop = Boolean(newestId && lastTopTxId && newestId !== lastTopTxId);
   lastTopTxId = newestId;
 
+  const formatCompactTxTime = (iso, bkt) => {
+    const d = new Date(iso);
+    if (bkt === 'اليوم') return `اليوم ${d.toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' })}`;
+    if (bkt === 'أمس') return `أمس ${d.toLocaleTimeString('ar-IQ', { hour: '2-digit', minute: '2-digit' })}`;
+    return d.toLocaleDateString('ar-IQ', { month: 'short', day: 'numeric' });
+  };
+
   let lastBucket = '';
   box.innerHTML = filtered.map((t, idx) => {
     const bucket = getDateBucket(t.createdAt);
@@ -3452,7 +3686,8 @@ window.renderTransactions = function () {
       ? `<div class="tx-date-header"><span>${bucket}</span>${bExp > 0 ? `<small>صرف: ${formatIQD(bExp)}</small>` : ''}</div>`
       : '';
     lastBucket = bucket;
-    const dt = new Date(t.createdAt).toLocaleDateString('ar-IQ', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const dtCompact = formatCompactTxTime(t.createdAt, bucket);
+    const dtFull = new Date(t.createdAt).toLocaleDateString('ar-IQ', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     const sign = t.type === 'income' ? '+' : (t.type === 'expense' ? '-' : '');
     const tagsHtml = (t.tags || []).map((tg) => `<span class="tag-chip">${escapeHtml(tg)}</span>`).join('');
     const meta = getCategoryMeta(t.category, t.type, t.desc);
@@ -3472,9 +3707,7 @@ window.renderTransactions = function () {
             <div class="tx-info">
               <h4>${escapeHtml(t.desc)} ${t.person ? `· <small style="color:var(--accent)">(${escapeHtml(t.person)})</small>` : ''}</h4>
               <div class="tx-meta">
-                <span>${escapeHtml(typeLabel[t.type] || '')}</span>
-                <span>· ${escapeHtml(t.category)}</span>
-                <span>· ${escapeHtml(dt)}</span>
+                <span>${escapeHtml(dtCompact)}</span>
                 ${tagsHtml}
               </div>
               ${t.note ? `<div style="font-size:0.76rem; color:var(--muted); margin-top:3px;">${escapeHtml(t.note)}</div>` : ''}
@@ -3483,6 +3716,9 @@ window.renderTransactions = function () {
           <div class="tx-right">
             <div class="tx-amount ${t.type}">${sign}${formatIQD(t.amount)}</div>
           </div>
+        </div>
+        <div class="tx-expanded-meta">
+          <span>${escapeHtml(typeLabel[t.type] || '')} · ${escapeHtml(t.category)} · ${escapeHtml(dtFull)}</span>
         </div>
         <div class="tx-actions">
           ${t.receiptImg ? `<button class="icon-btn" style="padding:5px 12px; font-size:0.76rem; color:var(--accent);" onclick="viewTxReceipt('${escapeHtml(t.id)}')">عرض الوصل</button>` : ''}
@@ -4748,8 +4984,12 @@ window.renderAll = function () {
 window.addQuickAmount = function (delta) {
   const el = document.getElementById('revAmount');
   if (!el) return;
-  const cur = parseFloat(el.value) || 0;
-  el.value = cur + delta;
+  const cur = evaluateAmountInput(el.value, revThousandsMode);
+  const next = cur + delta;
+  el.value = revThousandsMode && next >= 1000 && next % 1000 === 0 && (next / 1000) < 1000
+    ? String(next / 1000)
+    : String(next);
+  window.updateRevAmountHint();
 };
 
 window.setTabByName = function (tab) {
@@ -4773,8 +5013,16 @@ window.setTab = function (tab, btn) {
   }
 };
 
-window.openModal = function (id) { document.getElementById(id).classList.remove('hidden'); };
-window.closeModal = function (id) { document.getElementById(id).classList.add('hidden'); };
+window.openModal = function (id) {
+  const m = document.getElementById(id);
+  if (m) m.classList.remove('hidden');
+  syncFloatingMicVisibility();
+};
+window.closeModal = function (id) {
+  const m = document.getElementById(id);
+  if (m) m.classList.add('hidden');
+  syncFloatingMicVisibility();
+};
 
 window.toggleTheme = function () {
   document.body.classList.toggle('light');

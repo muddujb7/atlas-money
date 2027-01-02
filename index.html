@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=71" />
+  <link rel="stylesheet" href="./styles.css?v=72" />
 </head>
 <body>
   <div class="container">
@@ -721,13 +721,15 @@
         </div>
         <div>
           <label>المبلغ (د.ع)</label>
-          <input id="revAmount" type="number" dir="ltr" inputmode="decimal" min="0" step="any" class="field-input" placeholder="0" />
+          <input id="revAmount" type="text" dir="ltr" inputmode="decimal" class="field-input" placeholder="0" oninput="updateRevAmountHint()" onkeydown="if(event.key==='Enter') saveReviewedEntry()" />
+          <small id="revAmountHint" class="hidden" style="display:block; font-size:0.7rem; color:var(--accent); margin-top:2px;"></small>
         </div>
         <div>
           <label>الوصف</label>
-          <input id="revDesc" type="text" class="field-input" placeholder="مثال: تكسي، غداء" />
+          <input id="revDesc" type="text" class="field-input" placeholder="مثال: تكسي، غداء" onkeydown="if(event.key==='Enter') saveReviewedEntry()" />
         </div>
         <div class="review-span-full quick-amounts-row compact-chips">
+          <button type="button" id="revThousandsBtn" class="amt-chip" onclick="toggleRevThousandsMode()" title="إدخال المبلغ بالآلاف (25 = 25,000)">×ألف</button>
           <button type="button" class="amt-chip" onclick="addQuickAmount(1000)">+1,000</button>
           <button type="button" class="amt-chip" onclick="addQuickAmount(5000)">+5,000</button>
           <button type="button" class="amt-chip" onclick="addQuickAmount(10000)">+10,000</button>
@@ -805,7 +807,7 @@
 
   <canvas id="statementCanvas" style="display:none;"></canvas>
   <div class="toast" id="toast">تم الحفظ</div>
-  <script type="module" src="./firebase-cloud.js?v=71"></script>
-  <script src="./app.js?v=71"></script>
+  <script type="module" src="./firebase-cloud.js?v=72"></script>
+  <script src="./app.js?v=72"></script>
 </body>
 </html>

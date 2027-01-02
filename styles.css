@@ -1973,4 +1973,59 @@ body.light .modal-box.review-modal-box {
   z-index: 115;
 }
 
+/* --- v72 Simplicity & Ease of Use --- */
+.floating-mic-fab {
+  transition: box-shadow 0.2s, opacity 0.2s, transform 0.2s;
+}
+
+body.modal-open .floating-mic-fab,
+body.typing-input .floating-mic-fab {
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.82);
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.toast.has-undo {
+  pointer-events: auto;
+}
+
+.toast-undo-btn {
+  background: rgba(16, 185, 129, 0.2);
+  border: 1px solid rgba(16, 185, 129, 0.55);
+  color: #34d399;
+  padding: 3px 10px;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  font-weight: 900;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+#revThousandsBtn.active {
+  background: rgba(16, 185, 129, 0.24);
+  border-color: #10b981;
+  color: #34d399;
+}
+
+.tx-expanded-meta {
+  display: none;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px dashed var(--border);
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.tx-card.expanded .tx-expanded-meta {
+  display: block;
+}
+
+
 

@@ -334,7 +334,6 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
 }
 
 let revThousandsMode = false;
-try { revThousandsMode = localStorage.getItem('mahfaztak_thousands') === '1'; } catch {}
 
 function evaluateAmountInput(raw, useThousands = revThousandsMode) {
   let s = String(raw ?? '')

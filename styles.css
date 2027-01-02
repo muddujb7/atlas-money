@@ -2262,6 +2262,23 @@ body.light .cash-card-chip-btn:hover {
   line-height: 1.35;
 }
 
+/* --- v77 Tidy Review Amount Chips & Camera Icon --- */
+.quick-amounts-row.quick-amt-grid-5 {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.quick-amounts-row.quick-amt-grid-5 .amt-chip {
+  text-align: center;
+  padding: 6px 2px;
+  font-size: 0.72rem;
+  white-space: nowrap;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
 
 
 

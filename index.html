@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=67" />
+  <link rel="stylesheet" href="./styles.css?v=68" />
 </head>
 <body>
   <div class="container">
@@ -274,14 +274,6 @@
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
               <span>فلتر</span>
             </button>
-            <button type="button" id="txBulkToggleBtn" class="icon-btn tx-filter-toggle" onclick="toggleTxBulkMode()" title="تحديد عدة معاملات">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
-              <span>تحديد</span>
-            </button>
-            <button type="button" id="txGalleryBtn" class="icon-btn tx-filter-toggle" onclick="openReceiptsGallery()" title="معرض صور الوصلات">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
-              <span id="txGalleryCountLabel">الوصلات</span>
-            </button>
           </div>
           <div class="filters-row filters-drawer hidden" id="txFiltersDrawer">
             <select id="txTypeFilter" class="field-input" onchange="renderTransactions()">
@@ -324,10 +316,9 @@
         <!-- Statistics Tab -->
         <section id="tab-stats" class="hidden">
           <div class="panel-box" id="cycleReportBox" style="margin-bottom:14px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
               <h3 style="margin-bottom:0;">ملخص الدورة الحالية</h3>
-              <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                <button class="icon-btn" style="padding:5px 11px; font-size:0.76rem;" onclick="openCategoryBudgetsModal()">سقف الفئات</button>
+              <div style="display:flex; gap:6px;">
                 <button class="icon-btn" style="padding:5px 11px; font-size:0.76rem;" onclick="exportPdfStatement()">كشف PDF</button>
                 <button class="icon-btn" style="padding:5px 11px; font-size:0.76rem;" onclick="openShareStatementImage()">حفظ كصورة</button>
               </div>
@@ -531,6 +522,7 @@
         <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); openManualEntry();">+ تسجيل معاملة يدوياً</button>
         <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); triggerReceiptScan();">قراءة وصل / فاتورة بالكاميرا (OCR)</button>
         <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); openReceiptsGallery();">معرض الوصلات والفواتير المصورة</button>
+        <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); setTabByName('tx'); toggleTxBulkMode(true);">تحديد عدة معاملات (نقل / حذف)</button>
         <button class="menu-item-btn" id="ttsMuteBtn" onclick="toggleTtsMute(); closeModal('actionsMenuModal');">تفعيل / كتم الرد الصوتي</button>
         <button class="menu-item-btn" id="floatingMicToggleBtn" onclick="toggleFloatingMic(); closeModal('actionsMenuModal');">إخفاء / إظهار المايك العائم</button>
         <button class="menu-item-btn" onclick="closeModal('actionsMenuModal'); testMicSensitivity();">فحص حساسية المايك والعزل</button>
@@ -766,30 +758,18 @@
   <nav class="mobile-bottom-nav" id="mobileBottomNav" aria-label="تنقل سريع">
     <button class="bnav-btn active" data-tab="tx" onclick="setTabByName('tx')">
       <span class="bnav-icon-glass" aria-hidden="true">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><circle cx="4" cy="6" r="1"></circle><circle cx="4" cy="12" r="1"></circle><circle cx="4" cy="18" r="1"></circle></svg>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><circle cx="4" cy="6" r="1"></circle><circle cx="4" cy="12" r="1"></circle><circle cx="4" cy="18" r="1"></circle></svg>
       </span>
       <span>المعاملات</span>
     </button>
-    <button class="bnav-btn" data-tab="debts" onclick="setTabByName('debts')">
-      <span class="bnav-icon-glass" aria-hidden="true">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5"></path><path d="M8 21H3v-5"></path><path d="M21 3l-7 7"></path><path d="M3 21l7-7"></path></svg>
-      </span>
-      <span>الديون</span>
-    </button>
     <button class="bnav-mic" id="bnavMicBtn" onclick="toggleVoiceInput();" title="التحكم الصوتي الكامل" aria-label="تسجيل صوتي">
-      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="11" rx="3"></rect><path d="M5 10a7 7 0 0 0 14 0"></path><line x1="12" y1="17" x2="12" y2="21"></line><line x1="8" y1="21" x2="16" y2="21"></line></svg>
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="11" rx="3"></rect><path d="M5 10a7 7 0 0 0 14 0"></path><line x1="12" y1="17" x2="12" y2="21"></line><line x1="8" y1="21" x2="16" y2="21"></line></svg>
     </button>
     <button class="bnav-btn" data-tab="stats" onclick="setTabByName('stats')">
       <span class="bnav-icon-glass" aria-hidden="true">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
       </span>
       <span>الإحصائيات</span>
-    </button>
-    <button class="bnav-btn" data-tab="funds" onclick="setTabByName('funds')">
-      <span class="bnav-icon-glass" aria-hidden="true">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"></path><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"></path></svg>
-      </span>
-      <span>الصناديق</span>
     </button>
   </nav>
 
@@ -822,7 +802,7 @@
 
   <canvas id="statementCanvas" style="display:none;"></canvas>
   <div class="toast" id="toast">تم الحفظ</div>
-  <script type="module" src="./firebase-cloud.js?v=67"></script>
-  <script src="./app.js?v=67"></script>
+  <script type="module" src="./firebase-cloud.js?v=68"></script>
+  <script src="./app.js?v=68"></script>
 </body>
 </html>

@@ -1023,24 +1023,24 @@ body.light .smart-entry-card #smartTextInput {
 }
 
 .modal-box.actions-menu-box {
-  max-width: 560px;
+  max-width: 580px;
 }
 
-.menu-grid-desktop {
+.menu-stack.menu-grid-desktop {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
 @media (max-width: 560px) {
-  .menu-grid-desktop {
+  .menu-stack.menu-grid-desktop {
     grid-template-columns: 1fr;
   }
 }
 
-.menu-grid-desktop .menu-item-btn {
-  padding: 11px 12px;
-  font-size: 0.84rem;
+.menu-stack.menu-grid-desktop .menu-item-btn {
+  padding: 10px 12px;
+  font-size: 0.82rem;
 }
 
 body.light .modal-box {

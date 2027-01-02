@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=78" />
+  <link rel="stylesheet" href="./styles.css?v=79" />
 </head>
 <body>
   <div class="container">
@@ -216,8 +216,12 @@
               <div class="qf-recent-title">آخر 7 أيام (النقطة = مسجل بيه معاملات)</div>
               <div id="qfRecentDaysStrip" class="qf-recent-days"></div>
               <div class="qf-custom-day-row">
-                <label for="qfCustomDateInput">أو حدد أي يوم:</label>
-                <input id="qfCustomDateInput" type="date" dir="ltr" class="field-input" onchange="applyCustomDateFilter(this.value)" />
+                <span class="qf-custom-day-caption">أو حدد أي يوم:</span>
+                <label class="qf-date-picker-btn" for="qfCustomDateInput">
+                  <span id="qfCustomDateLabel" dir="auto">اختر من التقويم</span>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                  <input id="qfCustomDateInput" type="date" onchange="applyCustomDateFilter(this.value)" onclick="try{this.showPicker&&this.showPicker()}catch{}" aria-label="اختر يوم من التقويم" />
+                </label>
               </div>
               <div id="qfCustomDateStatus" class="qf-day-status hidden"></div>
             </div>
@@ -891,7 +895,7 @@
 
   <canvas id="statementCanvas" style="display:none;"></canvas>
   <div class="toast" id="toast">تم الحفظ</div>
-  <script type="module" src="./firebase-cloud.js?v=78"></script>
-  <script src="./app.js?v=78"></script>
+  <script type="module" src="./firebase-cloud.js?v=79"></script>
+  <script src="./app.js?v=79"></script>
 </body>
 </html>

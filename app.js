@@ -3802,13 +3802,14 @@ window.renderQuickDatePopover = function () {
 
   const stripEl = document.getElementById('qfRecentDaysStrip');
   if (stripEl) {
+    const shortWeekdays = ['أحد', 'إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
     const daysHtml = [];
     for (let i = 0; i < 7; i++) {
       const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
       const key = getLocalDateKey(d);
       const hasTx = (dayStats[key]?.count || 0) > 0;
       const isAct = selectedCustomDate === key || (!selectedCustomDate && ((i === 0 && df === 'today') || (i === 1 && df === 'yesterday')));
-      const shortLbl = i === 0 ? 'اليوم' : (i === 1 ? 'أمس' : d.toLocaleDateString('ar-IQ', { weekday: 'short' }).slice(0, 5));
+      const shortLbl = i === 0 ? 'اليوم' : (i === 1 ? 'أمس' : shortWeekdays[d.getDay()]);
       daysHtml.push(`
         <button type="button" class="qf-day-dot-btn${isAct ? ' active' : ''}" onclick="applyCustomDateFilter('${key}')" title="${key} (${hasTx ? `مسجل ${dayStats[key].count}` : 'ماكو تسجيل'})">
           <span>${escapeHtml(shortLbl)}</span>
@@ -3822,6 +3823,11 @@ window.renderQuickDatePopover = function () {
 
   const dateInp = document.getElementById('qfCustomDateInput');
   if (dateInp) dateInp.value = selectedCustomDate || '';
+  const dateLbl = document.getElementById('qfCustomDateLabel');
+  if (dateLbl) {
+    dateLbl.textContent = selectedCustomDate || 'اختر من التقويم';
+    dateLbl.setAttribute?.('dir', selectedCustomDate ? 'ltr' : 'rtl');
+  }
   updateCustomDayStatusUi(dayStats, selectedCustomDate);
 };
 

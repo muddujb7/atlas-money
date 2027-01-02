@@ -303,6 +303,7 @@ window.triggerToastUndo = function () {
   if (el) el.classList.remove('show', 'has-undo');
   if (typeof fn === 'function') {
     fn();
+    playConfirmChime('undo');
     triggerHaptic(14);
   }
 };
@@ -769,38 +770,105 @@ function parseSmartSentence(rawText) {
   return { type, amount, desc, category, person };
 }
 
-// --- VOICE FEEDBACK (TTS) & FULL VOICE CONTROL ---
-let ttsMuted = false;
-try { ttsMuted = localStorage.getItem('mahfaztak_tts_muted') === '1'; } catch {}
-
-function updateTtsMuteBtn() {
-  const btn = document.getElementById('ttsMuteBtn');
-  if (!btn) return;
-  if (btn.classList.contains('menu-item-btn')) {
-    btn.style.opacity = '1';
-    btn.textContent = ttsMuted ? 'الرد الصوتي: مكتوم (اضغط للتفعيل)' : 'الرد الصوتي: مفعّل (اضغط للكتم)';
-    return;
+// --- VOICE FEEDBACK (TTS) & GENTLE CONFIRMATION CHIME ---
+let soundMode = 'voice';
+try {
+  const savedMode = localStorage.getItem('mahfaztak_sound_mode');
+  if (savedMode === 'voice' || savedMode === 'chime' || savedMode === 'mute') {
+    soundMode = savedMode;
+  } else if (localStorage.getItem('mahfaztak_tts_muted') === '1') {
+    soundMode = 'mute';
   }
-  btn.style.opacity = ttsMuted ? '0.5' : '1';
-  btn.innerHTML = ttsMuted
-    ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>'
-    : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>';
+} catch {}
+
+let chimeAudioCtx = null;
+function playConfirmChime(kind = 'save') {
+  if (soundMode === 'mute') return;
+  try {
+    const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
+    if (!AC) return;
+    if (!chimeAudioCtx || chimeAudioCtx.state === 'closed') chimeAudioCtx = new AC();
+    if (chimeAudioCtx.state === 'suspended') chimeAudioCtx.resume().catch(() => {});
+    const now = chimeAudioCtx.currentTime;
+    const playTone = (freq, startOffset, dur, peakGain) => {
+      const osc = chimeAudioCtx.createOscillator();
+      const gain = chimeAudioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + startOffset);
+      gain.gain.setValueAtTime(0.0001, now + startOffset);
+      gain.gain.exponentialRampToValueAtTime(peakGain, now + startOffset + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + startOffset + dur);
+      osc.connect(gain);
+      gain.connect(chimeAudioCtx.destination);
+      osc.start(now + startOffset);
+      osc.stop(now + startOffset + dur + 0.01);
+    };
+    if (kind === 'undo') {
+      playTone(440, 0, 0.11, 0.04);
+      playTone(349.23, 0.06, 0.12, 0.035);
+    } else {
+      playTone(587.33, 0, 0.085, 0.045);
+      playTone(880, 0.06, 0.13, 0.045);
+    }
+  } catch {}
 }
 
-window.toggleTtsMute = function () {
-  ttsMuted = !ttsMuted;
-  try { localStorage.setItem('mahfaztak_tts_muted', ttsMuted ? '1' : '0'); } catch {}
-  if (ttsMuted) {
+function updateTtsMuteBtn() {
+  const labels = {
+    voice: 'الصوت: الرد الصوتي الكامل',
+    chime: 'الصوت: نغمة لطيفة فقط (بدون كلام)',
+    mute: 'الصوت: صامت بالكامل'
+  };
+  const label = labels[soundMode] || labels.voice;
+  const btn = document.getElementById('ttsMuteBtn');
+  if (btn) {
+    if (btn.classList.contains('menu-item-btn')) {
+      btn.style.opacity = '1';
+      btn.textContent = label;
+    } else {
+      btn.style.opacity = soundMode === 'mute' ? '0.5' : '1';
+      btn.innerHTML = soundMode === 'mute'
+        ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>'
+        : '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>';
+    }
+  }
+  const sBtn = document.getElementById('settingsSoundModeBtn');
+  if (sBtn) sBtn.textContent = label;
+}
+
+window.toggleTtsMute = function (explicitMode) {
+  const order = ['voice', 'chime', 'mute'];
+  if (explicitMode && order.includes(explicitMode)) {
+    soundMode = explicitMode;
+  } else {
+    soundMode = order[(order.indexOf(soundMode) + 1) % order.length];
+  }
+  try {
+    localStorage.setItem('mahfaztak_sound_mode', soundMode);
+    localStorage.setItem('mahfaztak_tts_muted', soundMode === 'mute' ? '1' : '0');
+  } catch {}
+  if (soundMode !== 'voice') {
     try { window.speechSynthesis?.cancel(); } catch {}
   }
+  if (soundMode === 'chime') playConfirmChime('save');
   updateTtsMuteBtn();
   triggerHaptic(8);
-  showToast(ttsMuted ? 'تم كتم الرد الصوتي' : 'تم تفعيل الرد الصوتي');
+  const msgMap = {
+    voice: 'تم تفعيل الرد الصوتي الكامل',
+    chime: 'تم تفعيل وضع النغمة اللطيفة فقط (بدون كلام)',
+    mute: 'تم كتم الصوت بالكامل'
+  };
+  showToast(msgMap[soundMode]);
 };
 
 function speakArabic(text) {
   try {
-    if (ttsMuted || typeof window === 'undefined' || !window.speechSynthesis) return;
+    if (soundMode === 'mute') return;
+    if (soundMode === 'chime') {
+      playConfirmChime('save');
+      return;
+    }
+    if (typeof window === 'undefined' || !window.speechSynthesis) return;
     window.speechSynthesis.cancel();
     const cleanText = String(text ?? '')
       .replace(/د\.?\s*ع/g, '')
@@ -1774,6 +1842,7 @@ window.instantSmartSave = function (fromVoice = false) {
   inputEl.value = '';
   window.closeReviewBox();
   window.renderAll();
+  playConfirmChime('save');
 
   const undoCreated = () => {
     const idSet = new Set(createdIds);
@@ -2682,6 +2751,7 @@ window.saveReviewedEntry = function () {
   document.getElementById('smartTextInput').value = '';
   window.closeReviewBox();
   renderAll();
+  playConfirmChime('save');
   triggerHaptic(12);
   const catAlert = checkCategoryBudgetAlert(fund, category, type);
   showToast(catAlert || (editId ? 'تم تحديث المعاملة' : 'تم حفظ المعاملة'), undoFn);
@@ -2694,6 +2764,7 @@ window.deleteTx = function (id) {
   appState.transactions.splice(idx, 1);
   saveState();
   renderAll();
+  playConfirmChime('undo');
   triggerHaptic(16);
   showToast('تم الحذف', () => {
     appState.transactions.splice(Math.min(idx, appState.transactions.length), 0, removed);
@@ -2715,6 +2786,7 @@ window.repeatTx = function (id) {
   });
   saveState();
   renderAll();
+  playConfirmChime('save');
   triggerHaptic(12);
   showToast(`تم تكرار "${src.desc}" (${formatIQD(src.amount)})`, () => {
     appState.transactions = appState.transactions.filter((t) => t.id !== repId);
@@ -2746,6 +2818,7 @@ window.triggerQuickPin = function (id) {
   });
   saveState();
   renderAll();
+  playConfirmChime('save');
   showToast(`تم تسجيل "${qp.desc}" (${formatIQD(qp.amount)})`, () => {
     appState.transactions = appState.transactions.filter((t) => t.id !== newId);
     saveState();
@@ -3027,6 +3100,7 @@ window.triggerAutoQuick = function (desc, amount, category) {
   });
   saveState();
   renderAll();
+  playConfirmChime('save');
   triggerHaptic(12);
   showToast(`تم تسجيل "${desc}" (${formatIQD(amount)})`, () => {
     appState.transactions = appState.transactions.filter((t) => t.id !== newId);

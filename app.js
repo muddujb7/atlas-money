@@ -1854,12 +1854,63 @@ window.toggleVoiceInput = function () {
   });
 })();
 
-// --- CASH VS CARD METHOD, YESTERDAY TOGGLE, AUTOCOMPLETE & DUPLICATE GUARD ---
+// --- CASH VS CARD METHOD, CUSTOM DATE PICKER, AUTOCOMPLETE & DUPLICATE GUARD ---
 let revMethod = 'cash';
 let revDayOffset = 0;
+let revCustomDateStr = '';
 let revDateChanged = false;
 let revCurrentSuggestions = [];
 let pendingDuplicateAction = null;
+
+function formatLocalYmd(dateOrIso = new Date()) {
+  const d = dateOrIso instanceof Date ? dateOrIso : new Date(dateOrIso);
+  const valid = Number.isNaN(d.getTime()) ? new Date() : d;
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${valid.getFullYear()}-${pad(valid.getMonth() + 1)}-${pad(valid.getDate())}`;
+}
+
+function parseLocalDateStrToIso(dateStr) {
+  const m = String(dateStr || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return new Date().toISOString();
+  const now = new Date();
+  const d = new Date(
+    Number(m[1]),
+    Number(m[2]) - 1,
+    Number(m[3]),
+    now.getHours(),
+    now.getMinutes(),
+    now.getSeconds(),
+    now.getMilliseconds()
+  );
+  return Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
+}
+
+function syncRevDateUi() {
+  const btn = document.getElementById('revDateBtn');
+  const customInput = document.getElementById('revCustomDateInput');
+  const customLabel = document.getElementById('revCustomDateLabel');
+  const todayStr = formatLocalYmd(new Date());
+  const yestStr = formatLocalYmd(new Date(Date.now() - 86400000));
+  const targetStr = revCustomDateStr || (revDayOffset === -1 ? yestStr : todayStr);
+  if (customInput && customInput.value !== targetStr) {
+    customInput.value = targetStr;
+  }
+  if (revCustomDateStr) {
+    const parts = revCustomDateStr.split('-');
+    const shortLabel = parts.length === 3 ? `${Number(parts[2])}/${Number(parts[1])}` : revCustomDateStr;
+    if (btn) {
+      btn.textContent = shortLabel;
+      btn.classList.add('yesterday-active');
+    }
+    if (customLabel) customLabel.textContent = `${shortLabel} (${revCustomDateStr})`;
+  } else {
+    if (btn) {
+      btn.textContent = revDayOffset === -1 ? 'أمس' : 'اليوم';
+      btn.classList.toggle('yesterday-active', revDayOffset === -1);
+    }
+    if (customLabel) customLabel.textContent = revDayOffset === -1 ? `أمس (${yestStr})` : 'اليوم (التقويم)';
+  }
+}
 
 function setRevMethod(method = 'cash') {
   revMethod = method === 'card' ? 'card' : 'cash';
@@ -1873,22 +1924,269 @@ function setRevMethod(method = 'cash') {
 window.toggleRevMethod = function () {
   setRevMethod(revMethod === 'cash' ? 'card' : 'cash');
   triggerHaptic(8);
+  if (typeof saveTxDraft === 'function') saveTxDraft();
 };
 
 function setRevDate(offset = 0, explicit = false) {
   revDayOffset = offset === -1 ? -1 : 0;
+  revCustomDateStr = '';
   revDateChanged = !!explicit;
-  const btn = document.getElementById('revDateBtn');
-  if (btn) {
-    btn.textContent = revDayOffset === -1 ? 'أمس' : 'اليوم';
-    btn.classList.toggle('yesterday-active', revDayOffset === -1);
+  syncRevDateUi();
+}
+
+window.setRevCustomDate = function (dateStr, explicit = true) {
+  const clean = String(dateStr || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
+    setRevDate(0, !!explicit);
+    if (explicit && typeof saveTxDraft === 'function') saveTxDraft();
+    return;
+  }
+  const todayStr = formatLocalYmd(new Date());
+  const yestStr = formatLocalYmd(new Date(Date.now() - 86400000));
+  if (clean === todayStr) {
+    revDayOffset = 0;
+    revCustomDateStr = '';
+  } else if (clean === yestStr) {
+    revDayOffset = -1;
+    revCustomDateStr = '';
+  } else {
+    revDayOffset = 0;
+    revCustomDateStr = clean;
+  }
+  revDateChanged = !!explicit;
+  syncRevDateUi();
+  if (explicit) {
+    triggerHaptic(8);
+    if (typeof saveTxDraft === 'function') saveTxDraft();
+  }
+};
+
+window.toggleRevDate = function () {
+  if (revCustomDateStr) {
+    setRevDate(0, true);
+  } else {
+    setRevDate(revDayOffset === 0 ? -1 : 0, true);
+  }
+  triggerHaptic(8);
+  if (typeof saveTxDraft === 'function') saveTxDraft();
+};
+
+const TX_DRAFT_STORAGE_KEY = 'mahfaztak_tx_draft';
+const TX_DRAFT_TTL_MS = 24 * 60 * 60 * 1000;
+let suppressTxDraftSave = false;
+
+function clearTxDraft() {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.removeItem(TX_DRAFT_STORAGE_KEY);
+  } catch {}
+}
+
+function saveTxDraft() {
+  if (suppressTxDraftSave || typeof document === 'undefined') return;
+  const reviewBox = document.getElementById('reviewBox');
+  const smartEl = document.getElementById('smartTextInput');
+  const smartText = smartEl ? smartEl.value : '';
+  const isReviewOpen = Boolean(reviewBox && !reviewBox.classList.contains('hidden'));
+  if (isReviewOpen) {
+    const editId = document.getElementById('revEditId')?.value || '';
+    if (editId) return;
+    const type = document.getElementById('revType')?.value || 'expense';
+    const category = document.getElementById('revCat')?.value || '';
+    const amount = document.getElementById('revAmount')?.value || '';
+    const desc = document.getElementById('revDesc')?.value || '';
+    const person = document.getElementById('revPerson')?.value || '';
+    const tags = document.getElementById('revTags')?.value || '';
+    const note = document.getElementById('revNote')?.value || '';
+    const pinQuick = Boolean(document.getElementById('revPinQuick')?.checked);
+    const hasMeaningfulData = Boolean(
+      amount.trim() ||
+      desc.trim() ||
+      person.trim() ||
+      tags.trim() ||
+      note.trim() ||
+      revCustomDateStr ||
+      revDayOffset === -1 ||
+      revMethod === 'card' ||
+      pinQuick ||
+      smartText.trim()
+    );
+    if (!hasMeaningfulData) {
+      clearTxDraft();
+      return;
+    }
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(TX_DRAFT_STORAGE_KEY, JSON.stringify({
+          mode: 'review',
+          smartText,
+          type,
+          category,
+          amount,
+          desc,
+          person,
+          tags,
+          note,
+          method: revMethod || 'cash',
+          dayOffset: revDayOffset || 0,
+          customDateStr: revCustomDateStr || '',
+          pinQuick,
+          updatedAt: Date.now()
+        }));
+      }
+    } catch {}
+    return;
+  }
+
+  if (smartText.trim()) {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(TX_DRAFT_STORAGE_KEY, JSON.stringify({
+          mode: 'smart',
+          smartText,
+          updatedAt: Date.now()
+        }));
+      }
+    } catch {}
+  } else {
+    clearTxDraft();
   }
 }
 
-window.toggleRevDate = function () {
-  setRevDate(revDayOffset === 0 ? -1 : 0, true);
-  triggerHaptic(8);
-};
+function restoreTxDraftIfAny() {
+  if (typeof document === 'undefined' || typeof localStorage === 'undefined') return false;
+  let raw = null;
+  try {
+    raw = localStorage.getItem(TX_DRAFT_STORAGE_KEY);
+  } catch {
+    return false;
+  }
+  if (!raw) return false;
+  let draft = null;
+  try {
+    draft = JSON.parse(raw);
+  } catch {
+    clearTxDraft();
+    return false;
+  }
+  if (!draft || typeof draft !== 'object' || !draft.updatedAt || (Date.now() - Number(draft.updatedAt)) > TX_DRAFT_TTL_MS) {
+    clearTxDraft();
+    return false;
+  }
+
+  const smartEl = document.getElementById('smartTextInput');
+  if (draft.mode === 'review') {
+    const hasAny = Boolean(
+      String(draft.amount || '').trim() ||
+      String(draft.desc || '').trim() ||
+      String(draft.person || '').trim() ||
+      String(draft.tags || '').trim() ||
+      String(draft.note || '').trim() ||
+      draft.customDateStr ||
+      draft.dayOffset === -1 ||
+      draft.method === 'card' ||
+      draft.pinQuick ||
+      String(draft.smartText || '').trim()
+    );
+    if (!hasAny) {
+      clearTxDraft();
+      return false;
+    }
+    suppressTxDraftSave = true;
+    try {
+      if (smartEl) {
+        smartEl.value = String(draft.smartText || '');
+        if (typeof window.updatePriceMemoryHint === 'function') window.updatePriceMemoryHint(smartEl.value);
+      }
+      const editIdEl = document.getElementById('revEditId');
+      const titleEl = document.getElementById('reviewBoxTitle');
+      const typeEl = document.getElementById('revType');
+      const catEl = document.getElementById('revCat');
+      const amtEl = document.getElementById('revAmount');
+      const descEl = document.getElementById('revDesc');
+      const personEl = document.getElementById('revPerson');
+      const tagsEl = document.getElementById('revTags');
+      const noteEl = document.getElementById('revNote');
+      const pinEl = document.getElementById('revPinQuick');
+      if (editIdEl) editIdEl.value = '';
+      if (titleEl) titleEl.textContent = 'مراجعة المعاملة';
+      if (typeEl) typeEl.value = ['expense', 'income', 'lent', 'borrowed'].includes(draft.type) ? draft.type : 'expense';
+      if (catEl && draft.category) {
+        if (!Array.from(catEl.options).some((o) => o.value === draft.category)) {
+          const opt = document.createElement('option');
+          opt.value = draft.category;
+          opt.textContent = draft.category;
+          catEl.appendChild(opt);
+        }
+        catEl.value = draft.category;
+      }
+      if (amtEl) amtEl.value = String(draft.amount || '');
+      if (descEl) descEl.value = String(draft.desc || '');
+      if (personEl) personEl.value = String(draft.person || '');
+      if (tagsEl) tagsEl.value = String(draft.tags || '');
+      if (noteEl) noteEl.value = String(draft.note || '');
+      if (pinEl) pinEl.checked = Boolean(draft.pinQuick);
+      setRevMethod(draft.method || 'cash');
+      if (draft.customDateStr) {
+        window.setRevCustomDate(draft.customDateStr, false);
+      } else {
+        setRevDate(draft.dayOffset === -1 ? -1 : 0, false);
+      }
+      const shouldOpenExtras = Boolean(
+        String(draft.tags || '').trim() ||
+        String(draft.note || '').trim() ||
+        draft.customDateStr ||
+        draft.pinQuick
+      );
+      window.toggleReviewExtras(shouldOpenExtras);
+      window.clearReceiptDraft();
+      window.toggleReviewPerson();
+      const revBox = document.getElementById('reviewBox');
+      if (revBox) revBox.classList.remove('hidden');
+      window.updateRevAmountHint();
+      window.renderRevSuggestions();
+      syncFloatingMicVisibility();
+    } finally {
+      suppressTxDraftSave = false;
+    }
+    showToast('تم استرجاع آخر مسودة غير محفوظة');
+    return true;
+  }
+
+  const smartText = String(draft.smartText || '');
+  if (!smartText.trim()) {
+    clearTxDraft();
+    return false;
+  }
+  suppressTxDraftSave = true;
+  try {
+    if (smartEl) {
+      smartEl.value = smartText;
+      if (typeof window.updatePriceMemoryHint === 'function') window.updatePriceMemoryHint(smartText);
+    }
+  } finally {
+    suppressTxDraftSave = false;
+  }
+  showToast('تم استرجاع آخر مسودة غير محفوظة');
+  return true;
+}
+
+function bindTxDraftListeners() {
+  if (typeof document === 'undefined' || bindTxDraftListeners._done) return;
+  bindTxDraftListeners._done = true;
+  const fieldIds = ['smartTextInput', 'revType', 'revCat', 'revAmount', 'revDesc', 'revPerson', 'revTags', 'revNote', 'revPinQuick'];
+  fieldIds.forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.addEventListener('input', () => saveTxDraft());
+    el.addEventListener('change', () => saveTxDraft());
+  });
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('pagehide', () => saveTxDraft());
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') saveTxDraft();
+  });
+}
 
 window.renderRevSuggestions = function () {
   const box = document.getElementById('revDescSuggestions');
@@ -1956,6 +2254,7 @@ window.applyRevSuggestion = function (idx) {
   const box = document.getElementById('revDescSuggestions');
   if (box) box.classList.add('hidden');
   triggerHaptic(8);
+  saveTxDraft();
 };
 
 function findRecentDuplicateTx(fundId, type, amount, desc) {
@@ -2050,6 +2349,7 @@ window.instantSmartSave = function (fromVoice = false, skipDupCheck = false) {
 
   saveState();
   inputEl.value = '';
+  clearTxDraft();
   window.closeReviewBox();
   window.renderAll();
   playConfirmChime('save');
@@ -2193,25 +2493,31 @@ window.parseAndReview = function () {
     return;
   }
   const parsed = parseSmartSentence(raw);
-  document.getElementById('revEditId').value = '';
-  document.getElementById('reviewBoxTitle').textContent = 'مراجعة المعاملة';
-  document.getElementById('revType').value = parsed.type;
-  document.getElementById('revAmount').value = parsed.amount || '';
-  document.getElementById('revDesc').value = parsed.desc;
-  document.getElementById('revCat').value = parsed.category;
-  document.getElementById('revPerson').value = parsed.person || '';
-  document.getElementById('revTags').value = '';
-  document.getElementById('revNote').value = '';
-  document.getElementById('revPinQuick').checked = false;
-  setRevMethod(parsed.method || 'cash');
-  setRevDate(parsed.dayOffset || 0, parsed.dayOffset === -1);
-  window.toggleReviewExtras(false);
-  window.clearReceiptDraft();
-  window.toggleReviewPerson();
-  document.getElementById('reviewBox').classList.remove('hidden');
-  window.updateRevAmountHint();
-  window.renderRevSuggestions();
-  syncFloatingMicVisibility();
+  suppressTxDraftSave = true;
+  try {
+    document.getElementById('revEditId').value = '';
+    document.getElementById('reviewBoxTitle').textContent = 'مراجعة المعاملة';
+    document.getElementById('revType').value = parsed.type;
+    document.getElementById('revAmount').value = parsed.amount || '';
+    document.getElementById('revDesc').value = parsed.desc;
+    document.getElementById('revCat').value = parsed.category;
+    document.getElementById('revPerson').value = parsed.person || '';
+    document.getElementById('revTags').value = '';
+    document.getElementById('revNote').value = '';
+    document.getElementById('revPinQuick').checked = false;
+    setRevMethod(parsed.method || 'cash');
+    setRevDate(parsed.dayOffset || 0, parsed.dayOffset === -1);
+    window.toggleReviewExtras(false);
+    window.clearReceiptDraft();
+    window.toggleReviewPerson();
+    document.getElementById('reviewBox').classList.remove('hidden');
+    window.updateRevAmountHint();
+    window.renderRevSuggestions();
+    syncFloatingMicVisibility();
+  } finally {
+    suppressTxDraftSave = false;
+  }
+  saveTxDraft();
 };
 
 let draftReceiptImg = '';
@@ -2824,75 +3130,90 @@ window.pasteBankNotification = async function () {
 };
 
 window.openManualEntry = function () {
-  document.getElementById('revEditId').value = '';
-  document.getElementById('reviewBoxTitle').textContent = 'إضافة معاملة';
-  document.getElementById('revType').value = 'expense';
-  document.getElementById('revAmount').value = '';
-  document.getElementById('revDesc').value = '';
-  document.getElementById('revCat').value = CATEGORIES[0];
-  document.getElementById('revPerson').value = '';
-  document.getElementById('revTags').value = '';
-  document.getElementById('revNote').value = '';
-  document.getElementById('revPinQuick').checked = false;
-  setRevMethod('cash');
-  setRevDate(0, false);
-  window.toggleReviewExtras(false);
-  window.clearReceiptDraft();
-  window.toggleReviewPerson();
-  document.getElementById('reviewBox').classList.remove('hidden');
-  window.updateRevAmountHint();
-  window.renderRevSuggestions();
-  syncFloatingMicVisibility();
+  suppressTxDraftSave = true;
+  try {
+    document.getElementById('revEditId').value = '';
+    document.getElementById('reviewBoxTitle').textContent = 'إضافة معاملة';
+    document.getElementById('revType').value = 'expense';
+    document.getElementById('revAmount').value = '';
+    document.getElementById('revDesc').value = '';
+    document.getElementById('revCat').value = CATEGORIES[0];
+    document.getElementById('revPerson').value = '';
+    document.getElementById('revTags').value = '';
+    document.getElementById('revNote').value = '';
+    document.getElementById('revPinQuick').checked = false;
+    setRevMethod('cash');
+    setRevDate(0, false);
+    window.toggleReviewExtras(false);
+    window.clearReceiptDraft();
+    window.toggleReviewPerson();
+    document.getElementById('reviewBox').classList.remove('hidden');
+    window.updateRevAmountHint();
+    window.renderRevSuggestions();
+    syncFloatingMicVisibility();
+  } finally {
+    suppressTxDraftSave = false;
+  }
 };
 
 window.editTx = function (id) {
   const tx = appState.transactions.find((t) => t.id === id);
   if (!tx) return;
-  document.getElementById('revEditId').value = tx.id;
-  document.getElementById('reviewBoxTitle').textContent = 'تعديل المعاملة';
-  document.getElementById('revType').value = tx.type;
-  document.getElementById('revAmount').value = tx.amount;
-  document.getElementById('revDesc').value = tx.desc;
-  const revCat = document.getElementById('revCat');
-  if (revCat) {
-    if (tx.category && !Array.from(revCat.options).some((o) => o.value === tx.category)) {
-      const opt = document.createElement('option');
-      opt.value = tx.category;
-      opt.textContent = tx.category;
-      revCat.appendChild(opt);
+  suppressTxDraftSave = true;
+  try {
+    document.getElementById('revEditId').value = tx.id;
+    document.getElementById('reviewBoxTitle').textContent = 'تعديل المعاملة';
+    document.getElementById('revType').value = tx.type;
+    document.getElementById('revAmount').value = tx.amount;
+    document.getElementById('revDesc').value = tx.desc;
+    const revCat = document.getElementById('revCat');
+    if (revCat) {
+      if (tx.category && !Array.from(revCat.options).some((o) => o.value === tx.category)) {
+        const opt = document.createElement('option');
+        opt.value = tx.category;
+        opt.textContent = tx.category;
+        revCat.appendChild(opt);
+      }
+      revCat.value = tx.category;
     }
-    revCat.value = tx.category;
+    document.getElementById('revPerson').value = tx.person || '';
+    document.getElementById('revTags').value = (tx.tags || []).join(' ');
+    document.getElementById('revNote').value = tx.note || '';
+    document.getElementById('revPinQuick').checked = false;
+    setRevMethod(tx.method || 'cash');
+    const txD = new Date(tx.createdAt || Date.now());
+    window.setRevCustomDate(formatLocalYmd(txD), false);
+    window.toggleReviewExtras(Boolean((tx.tags && tx.tags.length) || tx.note));
+    setReceiptDraftPreview(tx.receiptImg || '');
+    window.toggleReviewPerson();
+    document.getElementById('reviewBox').classList.remove('hidden');
+    window.updateRevAmountHint();
+    window.renderRevSuggestions();
+    syncFloatingMicVisibility();
+  } finally {
+    suppressTxDraftSave = false;
   }
-  document.getElementById('revPerson').value = tx.person || '';
-  document.getElementById('revTags').value = (tx.tags || []).join(' ');
-  document.getElementById('revNote').value = tx.note || '';
-  document.getElementById('revPinQuick').checked = false;
-  setRevMethod(tx.method || 'cash');
-  const nowMid = new Date();
-  const todayMid = new Date(nowMid.getFullYear(), nowMid.getMonth(), nowMid.getDate()).getTime();
-  const txD = new Date(tx.createdAt || Date.now());
-  const txMid = new Date(txD.getFullYear(), txD.getMonth(), txD.getDate()).getTime();
-  const diffDays = Math.round((todayMid - txMid) / 86400000);
-  setRevDate(diffDays === 1 ? -1 : 0, false);
-  window.toggleReviewExtras(Boolean((tx.tags && tx.tags.length) || tx.note));
-  setReceiptDraftPreview(tx.receiptImg || '');
-  window.toggleReviewPerson();
-  document.getElementById('reviewBox').classList.remove('hidden');
-  window.updateRevAmountHint();
-  window.renderRevSuggestions();
-  syncFloatingMicVisibility();
 };
 
 window.closeReviewBox = function () {
-  window.clearReceiptDraft();
-  window.toggleReviewExtras(false);
-  const sug = document.getElementById('revDescSuggestions');
-  if (sug) {
-    sug.classList.add('hidden');
-    sug.innerHTML = '';
+  const revEditEl = document.getElementById('revEditId');
+  const wasEditing = Boolean(revEditEl?.value);
+  if (revEditEl) revEditEl.value = '';
+  suppressTxDraftSave = true;
+  try {
+    window.clearReceiptDraft();
+    window.toggleReviewExtras(false);
+    const sug = document.getElementById('revDescSuggestions');
+    if (sug) {
+      sug.classList.add('hidden');
+      sug.innerHTML = '';
+    }
+    document.getElementById('reviewBox').classList.add('hidden');
+    syncFloatingMicVisibility();
+    if (!wasEditing) clearTxDraft();
+  } finally {
+    suppressTxDraftSave = false;
   }
-  document.getElementById('reviewBox').classList.add('hidden');
-  syncFloatingMicVisibility();
 };
 
 window.saveReviewedEntry = function (skipDupCheck = false) {
@@ -2909,7 +3230,9 @@ window.saveReviewedEntry = function (skipDupCheck = false) {
   const note = document.getElementById('revNote').value.trim();
   const pinQuick = document.getElementById('revPinQuick').checked;
   const receiptImg = draftReceiptImg || '';
-  const targetCreatedAt = revDayOffset === -1 ? new Date(Date.now() - 86400000).toISOString() : new Date().toISOString();
+  const targetCreatedAt = revCustomDateStr
+    ? parseLocalDateStrToIso(revCustomDateStr)
+    : (revDayOffset === -1 ? new Date(Date.now() - 86400000).toISOString() : new Date().toISOString());
 
   if (!amount || amount <= 0) {
     showToast('أدخل مبلغاً صحيحاً');
@@ -2991,6 +3314,7 @@ window.saveReviewedEntry = function (skipDupCheck = false) {
 
   saveState();
   document.getElementById('smartTextInput').value = '';
+  clearTxDraft();
   window.closeReviewBox();
   renderAll();
   playConfirmChime('save');
@@ -6190,10 +6514,12 @@ window.copyQuickMicLink = async function () {
   showToast('تم نسخ رابط المايك السريع — أضفه للشاشة الرئيسية');
 };
 
+let skipTxDraftRestore = false;
 try {
   const urlParams = new URLSearchParams(window.location.search);
   const joinParam = urlParams.get('join');
   if (joinParam) {
+    skipTxDraftRestore = true;
     const inp = document.getElementById('sharedFundJoinInput');
     if (inp) inp.value = joinParam;
     window.openModal('sharedFundModal');
@@ -6201,12 +6527,14 @@ try {
   }
   const sharedText = urlParams.get('shared_text') || urlParams.get('title');
   if (sharedText) {
+    skipTxDraftRestore = true;
     const inp = document.getElementById('smartTextInput');
     if (inp) inp.value = sharedText.trim();
     window.history.replaceState({}, '', window.location.pathname);
     setTimeout(() => window.parseAndReview(), 150);
   }
   if (urlParams.get('mic') === '1') {
+    skipTxDraftRestore = true;
     window.history.replaceState({}, '', window.location.pathname);
     setTimeout(() => {
       if (typeof window.toggleVoiceInput === 'function') window.toggleVoiceInput();
@@ -6219,6 +6547,8 @@ const whisperChkInit = document.getElementById('whisperBoostToggle');
 if (whisperChkInit) whisperChkInit.checked = !!whisperBoostMode;
 populateCategorySelects();
 window.renderAll();
+bindTxDraftListeners();
+if (!skipTxDraftRestore) restoreTxDraftIfAny();
 
 if ('serviceWorker' in navigator && navigator.serviceWorker) {
   let swReloading = false;

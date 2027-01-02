@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=79" />
+  <link rel="stylesheet" href="./styles.css?v=80" />
 </head>
 <body>
   <div class="container">
@@ -823,6 +823,14 @@
             <input id="revNote" type="text" class="field-input" placeholder="اختياري..." />
           </div>
         </div>
+        <div class="qf-custom-day-row" style="margin-top:8px;">
+          <span class="qf-custom-day-caption">تاريخ مخصص:</span>
+          <label class="qf-date-picker-btn" for="revCustomDateInput" aria-label="تاريخ مخصص للمعاملة">
+            <span id="revCustomDateLabel">اليوم (التقويم)</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+            <input id="revCustomDateInput" type="date" onchange="setRevCustomDate(this.value)" onclick="try{this.showPicker&&this.showPicker()}catch{}" />
+          </label>
+        </div>
         <label class="toggle-inline" style="margin-top:8px; font-size:0.78rem;">
           <input type="checkbox" id="revPinQuick" />
           <span>تثبيت كزر مصروف سريع متكرر</span>
@@ -839,7 +847,7 @@
       <div class="review-actions" style="justify-content:space-between; align-items:center; gap:6px; margin-top:10px;">
         <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
           <button type="button" id="revMethodBtn" class="icon-btn" style="padding:6px 9px; font-size:0.74rem;" onclick="toggleRevMethod()" title="تبديل وسيلة الدفع (كاش / بطاقة)">كاش</button>
-          <button type="button" id="revDateBtn" class="icon-btn" style="padding:6px 9px; font-size:0.74rem;" onclick="toggleRevDate()" title="تبديل تاريخ التسجيل (اليوم / أمس)">اليوم</button>
+          <button type="button" id="revDateBtn" class="icon-btn" style="padding:6px 9px; font-size:0.74rem;" onclick="toggleRevDate()" title="تبديل تاريخ التسجيل (اليوم / أمس) — أو اختر أي يوم من التفاصيل">اليوم</button>
           <label class="icon-btn" style="cursor:pointer; display:inline-flex; align-items:center; justify-content:center; padding:6px 10px;" title="إرفاق أو قراءة وصل بالكاميرا" aria-label="كاميرا الوصل">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
             <input id="revReceiptInput" type="file" accept="image/*" style="display:none;" onchange="handleReceiptSelect(event)" />
@@ -895,7 +903,7 @@
 
   <canvas id="statementCanvas" style="display:none;"></canvas>
   <div class="toast" id="toast">تم الحفظ</div>
-  <script type="module" src="./firebase-cloud.js?v=79"></script>
-  <script src="./app.js?v=79"></script>
+  <script type="module" src="./firebase-cloud.js?v=80"></script>
+  <script src="./app.js?v=80"></script>
 </body>
 </html>

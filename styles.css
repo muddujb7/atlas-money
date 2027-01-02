@@ -692,6 +692,8 @@ body.light .smart-entry-card #smartTextInput {
 }
 
 .tx-cat-icon.food { background: linear-gradient(135deg, rgba(245, 158, 11, 0.24), rgba(249, 115, 22, 0.14)); border-color: rgba(245, 158, 11, 0.4); }
+.tx-cat-icon.coffee { background: linear-gradient(135deg, rgba(180, 83, 9, 0.28), rgba(146, 64, 14, 0.16)); border-color: rgba(217, 119, 6, 0.42); }
+.tx-cat-icon.fuel { background: linear-gradient(135deg, rgba(239, 68, 68, 0.22), rgba(245, 158, 11, 0.16)); border-color: rgba(249, 115, 22, 0.45); }
 .tx-cat-icon.transport { background: linear-gradient(135deg, rgba(56, 189, 248, 0.24), rgba(59, 130, 246, 0.14)); border-color: rgba(56, 189, 248, 0.4); }
 .tx-cat-icon.bills { background: linear-gradient(135deg, rgba(168, 85, 247, 0.24), rgba(139, 92, 246, 0.14)); border-color: rgba(168, 85, 247, 0.4); }
 .tx-cat-icon.health { background: linear-gradient(135deg, rgba(244, 63, 94, 0.24), rgba(236, 72, 153, 0.14)); border-color: rgba(244, 63, 94, 0.4); }

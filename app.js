@@ -3354,15 +3354,56 @@ window.renderTransactions = function () {
     return;
   }
 
-  function getCategoryMeta(cat, type) {
+  function getCategoryMeta(cat, type, desc = '') {
     const svg = (d) => `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
     const incomeIcon = svg('<line x1="12" y1="2" x2="12" y2="22"></line><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>');
     const debtIcon = svg('<path d="M16 3h5v5"></path><path d="M8 21H3v-5"></path><path d="M21 3l-7 7"></path><path d="M3 21l7-7"></path>');
+    const utensilsIcon = svg('<path d="M4 3v7a3 3 0 0 0 3 3h0a3 3 0 0 0 3-3V3"></path><path d="M7 3v18"></path><path d="M18 3v18"></path><path d="M18 3c-2.2 0-3.5 2-3.5 5v4h3.5"></path>');
+    const coffeeIcon = svg('<path d="M18 8h1a4 4 0 0 1 0 8h-1"></path><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path><line x1="6" y1="2" x2="6" y2="4"></line><line x1="10" y1="2" x2="10" y2="4"></line><line x1="14" y1="2" x2="14" y2="4"></line>');
+    const fuelIcon = svg('<path d="M3 22V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v17"></path><path d="M2 22h12"></path><rect x="6" y="6" width="4" height="4" rx="0.5"></rect><path d="M13 9h2a2 2 0 0 1 2 2v4a2 2 0 0 0 4 0V8l-3-3"></path><circle cx="19" cy="8" r="1"></circle>');
+    const carIcon = svg('<path d="M5 17H3v-5l2-5h14l2 5v5h-2"></path><circle cx="7" cy="17" r="2"></circle><circle cx="17" cy="17" r="2"></circle><path d="M9 17h6"></path>');
+
     if (type === 'income') return { icon: incomeIcon, cls: 'income' };
     if (type === 'lent' || type === 'borrowed') return { icon: debtIcon, cls: 'debt' };
+
+    const n = normalizeArabic(String(desc || '')).toLowerCase();
+    if (/بانزين|بنزين|كاز|نفط|ديزل|وقود|محطه|تفويل|fuel|gas|petrol/.test(n)) {
+      return { icon: fuelIcon, cls: 'fuel' };
+    }
+    if (/قهوه|كوفي|كابتشينو|اسبريسو|نسكافيه|لاتيه|موكا|جاي|شاي|هيل|coffee|tea|latte|cafe/.test(n)) {
+      return { icon: coffeeIcon, cls: 'coffee' };
+    }
+    if (/عصير|ببسي|بيبسي|كولا|مشروب|سفن|ميرندا|طاقه|\bمي\b|\bماي\b|ماء|juice|water|pepsi|cola/.test(n)) {
+      return { icon: svg('<path d="M6 8h12l-1.5 13h-9L6 8z"></path><path d="M4 8h16"></path><path d="M12 8l2-5h3"></path>'), cls: 'transport' };
+    }
+    if (/مسواك|سوبر\s*ماركت|ماركت|بقاله|اسواق|خضار|فواكه|grocery|market/.test(n)) {
+      return { icon: svg('<circle cx="9" cy="20" r="1.5"></circle><circle cx="18" cy="20" r="1.5"></circle><path d="M2 3h3l2.4 11.2a2 2 0 0 0 2 1.6h8.7a2 2 0 0 0 2-1.6L21 7H6"></path>'), cls: 'food' };
+    }
+    if (/لفه|سندويش|شاورما|فلافل|كص|بركر|بيتزا|كباب|تكه|دولمه|برياني|تمن|مرق|مطعم|كافتيريا|غداء|عشاء|ريوك|فطور|صمون|خبز|سمك|دجاج|لحم|حلويات|بقلاوه|كيك|موطا|توترز|طلبات|اكل|طعام|food|lunch|dinner/.test(n)) {
+      return { icon: utensilsIcon, cls: 'food' };
+    }
+    if (/كهرباء|مولده|امبير|وطنيه/.test(n)) {
+      return { icon: svg('<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>'), cls: 'bills' };
+    }
+    if (/انترنت|\bنت\b|واي\s*فاي|برج|راوتر|فيبر|wifi|internet/.test(n)) {
+      return { icon: svg('<path d="M5 12.55a11 11 0 0 1 14.08 0"></path><path d="M1.42 9a16 16 0 0 1 21.16 0"></path><path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path><circle cx="12" cy="20" r="1"></circle>'), cls: 'bills' };
+    }
+    if (/رصيد|كارت|اسيا|اسياسيل|\bزين\b|اثير|كورك|موبايل|هاتف|ايفون|شاحن|سماعه|شريحه/.test(n)) {
+      return { icon: svg('<rect x="6" y="2" width="12" height="20" rx="2.5"></rect><line x1="11" y1="18" x2="13" y2="18"></line>'), cls: 'shopping' };
+    }
+    if (/ايجار|\bبيت\b|شقه|\bدار\b|اثاث|سكن/.test(n)) {
+      return { icon: svg('<path d="M3 10.5L12 3l9 7.5"></path><path d="M5 9.5V20a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5"></path><path d="M9 21v-6h6v6"></path>'), cls: 'bills' };
+    }
+    if (/حلاقه|حلاق|صالون/.test(n)) {
+      return { icon: svg('<circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><line x1="20" y1="4" x2="8.12" y2="15.88"></line><line x1="14.47" y1="14.48" x2="20" y2="20"></line><line x1="8.12" y1="8.12" x2="12" y2="12"></line>'), cls: 'shopping' };
+    }
+    if (/تكسي|تاكسي|كريم|\bبلي\b|اوبر|كيا|ستوته|توك\s*توك|سياره|غسل|كراج|بنجر|بنشر|صيانه|ميكانيك|بطاريه|تاير|دهن|نقل|\bخط\b|taxi|uber|car/.test(n)) {
+      return { icon: carIcon, cls: 'transport' };
+    }
+
     const map = {
-      'طعام ومشروبات': { icon: svg('<path d="M18 8h1a4 4 0 0 1 0 8h-1"></path><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path><line x1="6" y1="1" x2="6" y2="4"></line><line x1="10" y1="1" x2="10" y2="4"></line><line x1="14" y1="1" x2="14" y2="4"></line>'), cls: 'food' },
-      'نقل ومواصلات': { icon: svg('<path d="M5 17H3v-5l2-5h14l2 5v5h-2"></path><circle cx="7" cy="17" r="2"></circle><circle cx="17" cy="17" r="2"></circle><path d="M9 17h6"></path>'), cls: 'transport' },
+      'طعام ومشروبات': { icon: utensilsIcon, cls: 'food' },
+      'نقل ومواصلات': { icon: carIcon, cls: 'transport' },
       'فواتير واشتراكات': { icon: svg('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="8" y1="13" x2="16" y2="13"></line><line x1="8" y1="17" x2="13" y2="17"></line>'), cls: 'bills' },
       'صحة وعلاج': { icon: svg('<path d="M22 12h-4l-3 9L9 3l-3 9H2"></path>'), cls: 'health' },
       'سفر وترفيه': { icon: svg('<circle cx="12" cy="12" r="10"></circle><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>'), cls: 'fun' },
@@ -3409,7 +3450,7 @@ window.renderTransactions = function () {
     const dt = new Date(t.createdAt).toLocaleDateString('ar-IQ', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     const sign = t.type === 'income' ? '+' : (t.type === 'expense' ? '-' : '');
     const tagsHtml = (t.tags || []).map((tg) => `<span class="tag-chip">${escapeHtml(tg)}</span>`).join('');
-    const meta = getCategoryMeta(t.category, t.type);
+    const meta = getCategoryMeta(t.category, t.type, t.desc);
     const animCls = (idx === 0 && isNewTop) ? ' tx-new' : '';
     const isSel = txBulkMode && selectedTxIds.has(t.id);
     const selCls = isSel ? ' tx-selected' : '';

@@ -3711,7 +3711,182 @@ window.toggleTxFilters = function () {
   if (btn) btn.classList.toggle('active', opening);
 };
 
+let selectedCustomDate = '';
+
+function getLocalDateKey(dOrIso) {
+  const d = dOrIso ? new Date(dOrIso) : new Date();
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function getFundDayStats(fundId) {
+  const map = {};
+  for (const t of (appState.transactions || [])) {
+    if (!t || t.fundId !== fundId) continue;
+    const key = getLocalDateKey(t.createdAt);
+    if (!key) continue;
+    if (!map[key]) map[key] = { count: 0, exp: 0, inc: 0 };
+    map[key].count += 1;
+    if (t.type === 'expense') map[key].exp += Number(t.amount) || 0;
+    if (t.type === 'income') map[key].inc += Number(t.amount) || 0;
+  }
+  return map;
+}
+
+function closeQuickPopovers() {
+  document.getElementById('qfDatePopover')?.classList.add('hidden');
+  document.getElementById('qfMethodPopover')?.classList.add('hidden');
+}
+
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  document.addEventListener('click', (e) => {
+    if (!e?.target?.closest || !e.target.closest('#txQuickBarWrap')) {
+      closeQuickPopovers();
+    }
+  });
+}
+
+function updateCustomDayStatusUi(dayStats, dateKey) {
+  const statusEl = document.getElementById('qfCustomDateStatus');
+  if (!statusEl) return;
+  if (!dateKey) {
+    statusEl.classList.add('hidden');
+    statusEl.classList.remove('recorded');
+    statusEl.textContent = '';
+    return;
+  }
+  const info = dayStats[dateKey] || { count: 0, exp: 0, inc: 0 };
+  statusEl.classList.remove('hidden');
+  if (info.count > 0) {
+    statusEl.classList.add('recorded');
+    const extra = info.exp > 0 ? ` · صرف: ${formatIQD(info.exp)}` : (info.inc > 0 ? ` · دخل: ${formatIQD(info.inc)}` : '');
+    statusEl.textContent = `✓ مسجل بهذا اليوم: ${info.count} معاملات${extra}`;
+  } else {
+    statusEl.classList.remove('recorded');
+    statusEl.textContent = `ما مسجل أي معاملة بتاريخ ${dateKey}`;
+  }
+}
+
+window.renderQuickDatePopover = function () {
+  const fund = getActiveFund();
+  const dayStats = getFundDayStats(fund.id);
+  const today = new Date();
+  const todayKey = getLocalDateKey(today);
+  const yestDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+  const yestKey = getLocalDateKey(yestDate);
+  const weekAgoMs = Date.now() - 7 * 24 * 3600 * 1000;
+  const weekCount = (appState.transactions || []).filter((t) => t.fundId === fund.id && new Date(t.createdAt).getTime() >= weekAgoMs).length;
+  const totalCount = (appState.transactions || []).filter((t) => t.fundId === fund.id).length;
+
+  const df = document.getElementById('txDateFilter')?.value || 'all';
+  const presetsEl = document.getElementById('qfDatePresets');
+  if (presetsEl) {
+    const tInfo = dayStats[todayKey]?.count || 0;
+    const yInfo = dayStats[yestKey]?.count || 0;
+    const presets = [
+      { id: 'all', label: 'كل الأوقات', meta: `${totalCount} معاملة`, has: totalCount > 0 },
+      { id: 'today', label: 'اليوم', meta: tInfo > 0 ? `✓ ${tInfo} مسجل` : 'ماكو تسجيل', has: tInfo > 0 },
+      { id: 'yesterday', label: 'أمس', meta: yInfo > 0 ? `✓ ${yInfo} مسجل` : 'ماكو تسجيل', has: yInfo > 0 },
+      { id: 'week', label: 'هذا الأسبوع', meta: `${weekCount} معاملة`, has: weekCount > 0 }
+    ];
+    presetsEl.innerHTML = presets.map((p) => {
+      const active = !selectedCustomDate && df === p.id;
+      return `
+        <button type="button" class="qf-preset-btn${active ? ' active' : ''}" onclick="setQuickDatePreset('${p.id}')">
+          <span>${p.label}</span>
+          <span class="qf-preset-meta${p.has ? ' has-tx' : ''}">${p.meta}</span>
+        </button>
+      `;
+    }).join('');
+  }
+
+  const stripEl = document.getElementById('qfRecentDaysStrip');
+  if (stripEl) {
+    const daysHtml = [];
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
+      const key = getLocalDateKey(d);
+      const hasTx = (dayStats[key]?.count || 0) > 0;
+      const isAct = selectedCustomDate === key || (!selectedCustomDate && ((i === 0 && df === 'today') || (i === 1 && df === 'yesterday')));
+      const shortLbl = i === 0 ? 'اليوم' : (i === 1 ? 'أمس' : d.toLocaleDateString('ar-IQ', { weekday: 'short' }).slice(0, 5));
+      daysHtml.push(`
+        <button type="button" class="qf-day-dot-btn${isAct ? ' active' : ''}" onclick="applyCustomDateFilter('${key}')" title="${key} (${hasTx ? `مسجل ${dayStats[key].count}` : 'ماكو تسجيل'})">
+          <span>${escapeHtml(shortLbl)}</span>
+          <span dir="ltr">${d.getDate()}</span>
+          <span class="qf-day-dot${hasTx ? ' recorded' : ''}"></span>
+        </button>
+      `);
+    }
+    stripEl.innerHTML = daysHtml.join('');
+  }
+
+  const dateInp = document.getElementById('qfCustomDateInput');
+  if (dateInp) dateInp.value = selectedCustomDate || '';
+  updateCustomDayStatusUi(dayStats, selectedCustomDate);
+};
+
+window.toggleQuickPopover = function (kind, evt) {
+  if (evt && typeof evt.stopPropagation === 'function') evt.stopPropagation();
+  const datePop = document.getElementById('qfDatePopover');
+  const methodPop = document.getElementById('qfMethodPopover');
+  if (kind === 'date') {
+    if (methodPop) methodPop.classList.add('hidden');
+    if (datePop) {
+      const willOpen = datePop.classList.contains('hidden');
+      if (willOpen) window.renderQuickDatePopover();
+      datePop.classList.toggle('hidden', !willOpen);
+    }
+  } else if (kind === 'method') {
+    if (datePop) datePop.classList.add('hidden');
+    if (methodPop) {
+      const willOpen = methodPop.classList.contains('hidden');
+      const curMethod = document.getElementById('txMethodFilter')?.value || 'all';
+      methodPop.querySelectorAll('.qf-menu-item').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset?.method === curMethod);
+      });
+      methodPop.classList.toggle('hidden', !willOpen);
+    }
+  }
+  triggerHaptic(6);
+};
+
+window.setQuickDatePreset = function (preset) {
+  selectedCustomDate = '';
+  const dateInp = document.getElementById('qfCustomDateInput');
+  if (dateInp) dateInp.value = '';
+  const df = document.getElementById('txDateFilter');
+  if (df) df.value = preset || 'all';
+  closeQuickPopovers();
+  triggerHaptic(8);
+  window.renderTransactions();
+};
+
+window.applyCustomDateFilter = function (dateStr) {
+  const val = String(dateStr || '').trim();
+  if (!val) {
+    window.setQuickDatePreset('all');
+    return;
+  }
+  selectedCustomDate = val;
+  const df = document.getElementById('txDateFilter');
+  if (df) df.value = 'all';
+  window.renderQuickDatePopover();
+  triggerHaptic(8);
+  window.renderTransactions();
+};
+
+window.setQuickMethodFilter = function (method) {
+  const mf = document.getElementById('txMethodFilter');
+  if (mf) mf.value = method || 'all';
+  closeQuickPopovers();
+  triggerHaptic(8);
+  window.renderTransactions();
+};
+
 window.clearTxFilters = function () {
+  selectedCustomDate = '';
+  const dateInp = document.getElementById('qfCustomDateInput');
+  if (dateInp) dateInp.value = '';
   const s = document.getElementById('txSearch');
   const tf = document.getElementById('txTypeFilter');
   const df = document.getElementById('txDateFilter');
@@ -3722,6 +3897,7 @@ window.clearTxFilters = function () {
   if (df) df.value = 'all';
   if (cf) cf.value = 'all';
   if (mf) mf.value = 'all';
+  closeQuickPopovers();
   window.renderTransactions();
 };
 
@@ -3740,6 +3916,7 @@ window.toggleQuickFilterChip = function (qf) {
   const mf = document.getElementById('txMethodFilter');
   const s = document.getElementById('txSearch');
   if (qf === 'today' || qf === 'yesterday') {
+    selectedCustomDate = '';
     if (df) df.value = df.value === qf ? 'all' : qf;
   } else if (qf === 'card' || qf === 'cash') {
     if (mf) mf.value = mf.value === qf ? 'all' : qf;
@@ -3748,11 +3925,13 @@ window.toggleQuickFilterChip = function (qf) {
   } else if (qf === 'over25k') {
     if (s) s.value = s.value.trim() === '> 25000' ? '' : '> 25000';
   }
+  closeQuickPopovers();
   triggerHaptic(8);
   window.renderTransactions();
 };
 
 window.jumpToTodayExpenses = function () {
+  selectedCustomDate = '';
   const s = document.getElementById('txSearch');
   const tf = document.getElementById('txTypeFilter');
   const df = document.getElementById('txDateFilter');
@@ -3763,12 +3942,15 @@ window.jumpToTodayExpenses = function () {
   if (df) df.value = 'today';
   if (cf) cf.value = 'all';
   if (mf) mf.value = 'all';
+  closeQuickPopovers();
   if (typeof window.setTabByName === 'function') window.setTabByName('tx');
   window.renderTransactions();
   document.getElementById('tab-tx')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 };
 
 window.jumpFromSummaryStat = function (kind) {
+  selectedCustomDate = '';
+  closeQuickPopovers();
   if (kind === 'lent' || kind === 'borrowed') {
     if (typeof window.setTabByName === 'function') window.setTabByName('debts');
     document.getElementById('tab-debts')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -3792,6 +3974,7 @@ window.jumpFromSummaryStat = function (kind) {
 window.jumpToMethodFilter = function (method) {
   const mf = document.getElementById('txMethodFilter');
   if (mf) mf.value = mf.value === method ? 'all' : method;
+  closeQuickPopovers();
   if (typeof window.setTabByName === 'function') window.setTabByName('tx');
   window.renderTransactions();
   document.getElementById('tab-tx')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -3929,6 +4112,13 @@ window.renderReceiptsGallery = function () {
   }).join('');
 };
 
+window.onTxDateFilterChange = function () {
+  selectedCustomDate = '';
+  const dateInp = document.getElementById('qfCustomDateInput');
+  if (dateInp) dateInp.value = '';
+  window.renderTransactions();
+};
+
 window.renderTransactions = function () {
   const fund = getActiveFund();
   const sum = computeFundSummary(fund.id);
@@ -3945,28 +4135,53 @@ window.renderTransactions = function () {
   const dateFilter = document.getElementById('txDateFilter')?.value || 'all';
   const catFilter = document.getElementById('txCatFilter')?.value || 'all';
   const methodFilter = document.getElementById('txMethodFilter')?.value || 'all';
-  const hasDropdownFilters = typeFilter !== 'all' || dateFilter !== 'all' || catFilter !== 'all' || methodFilter !== 'all';
+  const hasDropdownFilters = Boolean(selectedCustomDate) || typeFilter !== 'all' || dateFilter !== 'all' || catFilter !== 'all' || methodFilter !== 'all';
   const filterBtn = document.getElementById('txFilterToggleBtn');
   const filterDrawer = document.getElementById('txFiltersDrawer');
   if (filterBtn) {
     filterBtn.classList.toggle('active', hasDropdownFilters || Boolean(filterDrawer && !filterDrawer.classList.contains('hidden')));
   }
 
-  document.querySelectorAll('#txQuickChips .quick-filter-chip').forEach((chip) => {
-    const qf = chip.dataset?.qf;
-    let isActive = false;
-    if (qf === 'today') isActive = dateFilter === 'today';
-    else if (qf === 'yesterday') isActive = dateFilter === 'yesterday';
-    else if (qf === 'card') isActive = methodFilter === 'card';
-    else if (qf === 'cash') isActive = methodFilter === 'cash';
-    else if (qf === 'receipt') isActive = typeFilter === 'receipt';
-    else if (qf === 'over25k') isActive = rawQuery === '> 25000';
-    chip.classList.toggle('active', isActive);
-  });
-
   const now = new Date();
   const todayStr = now.toDateString();
-  const yesterdayStr = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).toDateString();
+  const todayKey = getLocalDateKey(now);
+  const yestDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  const yesterdayStr = yestDate.toDateString();
+  const yestKey = getLocalDateKey(yestDate);
+
+  const qfDateChip = document.getElementById('qfDateChip');
+  const qfDateLabel = document.getElementById('qfDateLabel');
+  if (qfDateChip && qfDateLabel) {
+    let dLabel = 'اليوم';
+    let dActive = false;
+    if (selectedCustomDate) {
+      dActive = true;
+      if (selectedCustomDate === todayKey) dLabel = 'اليوم';
+      else if (selectedCustomDate === yestKey) dLabel = 'أمس';
+      else {
+        const parts = selectedCustomDate.split('-');
+        dLabel = parts.length === 3 ? `${Number(parts[2])}/${Number(parts[1])}` : selectedCustomDate;
+      }
+    } else if (dateFilter === 'today') { dActive = true; dLabel = 'اليوم'; }
+    else if (dateFilter === 'yesterday') { dActive = true; dLabel = 'أمس'; }
+    else if (dateFilter === 'week') { dActive = true; dLabel = 'هذا الأسبوع'; }
+    else if (dateFilter === 'month') { dActive = true; dLabel = 'هذا الشهر'; }
+    qfDateLabel.textContent = dLabel;
+    qfDateChip.classList.toggle('active', dActive);
+  }
+
+  const qfMethodChip = document.getElementById('qfMethodChip');
+  const qfMethodLabel = document.getElementById('qfMethodLabel');
+  if (qfMethodChip && qfMethodLabel) {
+    qfMethodLabel.textContent = methodFilter === 'card' ? 'بطاقة' : 'كاش';
+    qfMethodChip.classList.toggle('active', methodFilter === 'card' || methodFilter === 'cash');
+  }
+
+  const qfReceiptChip = document.getElementById('qfReceiptChip');
+  if (qfReceiptChip) {
+    qfReceiptChip.classList.toggle('active', typeFilter === 'receipt');
+  }
+
   const nowMs = now.getTime();
   const filtered = sum.list.filter((t) => {
     const txMethod = t.method === 'card' ? 'card' : 'cash';
@@ -3974,7 +4189,9 @@ window.renderTransactions = function () {
     if (typeFilter !== 'all' && typeFilter !== 'receipt' && t.type !== typeFilter) return false;
     if (catFilter !== 'all' && t.category !== catFilter) return false;
     if (methodFilter !== 'all' && txMethod !== methodFilter) return false;
-    if (dateFilter !== 'all') {
+    if (selectedCustomDate) {
+      if (getLocalDateKey(t.createdAt) !== selectedCustomDate) return false;
+    } else if (dateFilter !== 'all') {
       const txDate = new Date(t.createdAt);
       if (dateFilter === 'today' && txDate.toDateString() !== todayStr) return false;
       if (dateFilter === 'yesterday' && txDate.toDateString() !== yesterdayStr) return false;
@@ -4019,8 +4236,12 @@ window.renderTransactions = function () {
       const parts = [];
       if (fExp > 0) parts.push(`مصاريف: ${formatIQD(fExp)}`);
       if (fInc > 0) parts.push(`دخل: ${formatIQD(fInc)}`);
-      const infoTxt = filtered.length ? (parts.join(' · ') || formatIQD(filtered.reduce((s, t) => s + t.amount, 0))) : 'لا توجد نتائج مطابقة';
-      summaryBar.innerHTML = `<span>نتائج البحث (${filtered.length} معاملات)</span><div style="display:flex; align-items:center; gap:8px;"><small>${infoTxt}</small><button type="button" class="icon-btn" style="padding:2px 8px; font-size:0.72rem;" onclick="clearTxFilters()">مسح</button></div>`;
+      const emptyMsg = selectedCustomDate ? 'ما مسجل شي بهذا اليوم' : 'لا توجد نتائج مطابقة';
+      const infoTxt = filtered.length ? (parts.join(' · ') || formatIQD(filtered.reduce((s, t) => s + t.amount, 0))) : emptyMsg;
+      const titleTxt = selectedCustomDate
+        ? `يوم ${selectedCustomDate} (${filtered.length} معاملات)`
+        : `نتائج البحث (${filtered.length} معاملات)`;
+      summaryBar.innerHTML = `<span>${titleTxt}</span><div style="display:flex; align-items:center; gap:8px;"><small>${infoTxt}</small><button type="button" class="icon-btn" style="padding:2px 8px; font-size:0.72rem;" onclick="clearTxFilters()">مسح</button></div>`;
       summaryBar.classList.remove('hidden');
     } else {
       summaryBar.classList.add('hidden');
@@ -4029,9 +4250,13 @@ window.renderTransactions = function () {
 
   const box = document.getElementById('txList');
   if (!filtered.length) {
-    box.innerHTML = isFiltered
-      ? '<div class="empty-state">لا توجد معاملات مطابقة للبحث أو الفلتر المحدد.</div>'
-      : '<div class="empty-state">لا توجد معاملات بعد — اضغط على المايك وتكلّم (مثلاً: شاورما بأربعة آلاف) أو أضف يدوياً.</div>';
+    if (selectedCustomDate) {
+      box.innerHTML = `<div class="empty-state">ما مسجل أي معاملة بتاريخ ${escapeHtml(selectedCustomDate)}.</div>`;
+    } else {
+      box.innerHTML = isFiltered
+        ? '<div class="empty-state">لا توجد معاملات مطابقة للبحث أو الفلتر المحدد.</div>'
+        : '<div class="empty-state">لا توجد معاملات بعد — اضغط على المايك وتكلّم (مثلاً: شاورما بأربعة آلاف) أو أضف يدوياً.</div>';
+    }
     return;
   }
 

@@ -19,7 +19,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=77" />
+  <link rel="stylesheet" href="./styles.css?v=78" />
 </head>
 <body>
   <div class="container">
@@ -191,7 +191,7 @@
         <section id="tab-tx">
           <div class="tx-search-bar">
             <div class="tx-search-input-wrap">
-              <input id="txSearch" type="search" class="field-input" placeholder="ابحث بالوصف، #التاغ، ⁧&gt;50000⁩..." oninput="renderTransactions()" />
+              <input id="txSearch" type="search" class="field-input" placeholder="ابحث بالوصف، #التاغ، أو فوق 50 الف..." oninput="renderTransactions()" />
               <button type="button" id="txSearchClearBtn" class="tx-search-clear hidden" onclick="clearTxSearchInput()" aria-label="مسح البحث" title="مسح البحث">✕</button>
             </div>
             <button type="button" id="txFilterToggleBtn" class="icon-btn tx-filter-toggle" onclick="toggleTxFilters()" title="خيارات الفلترة">
@@ -199,13 +199,33 @@
               <span>فلتر</span>
             </button>
           </div>
-          <div class="tx-quick-chips" id="txQuickChips">
-            <button type="button" class="quick-filter-chip" data-qf="today" onclick="toggleQuickFilterChip('today')">اليوم</button>
-            <button type="button" class="quick-filter-chip" data-qf="yesterday" onclick="toggleQuickFilterChip('yesterday')">أمس</button>
-            <button type="button" class="quick-filter-chip" data-qf="card" onclick="toggleQuickFilterChip('card')">بطاقة</button>
-            <button type="button" class="quick-filter-chip" data-qf="cash" onclick="toggleQuickFilterChip('cash')">كاش</button>
-            <button type="button" class="quick-filter-chip" data-qf="over25k" onclick="toggleQuickFilterChip('over25k')">فوق 25 الف</button>
-            <button type="button" class="quick-filter-chip" data-qf="receipt" onclick="toggleQuickFilterChip('receipt')">بها وصل</button>
+          <div class="tx-quick-bar-wrap" id="txQuickBarWrap">
+            <div class="tx-quick-chips" id="txQuickChips">
+              <button type="button" id="qfDateChip" class="quick-filter-chip" data-qf="date" onclick="toggleQuickPopover('date', event)">
+                <span id="qfDateLabel">اليوم</span>
+                <span class="qf-caret" aria-hidden="true">▾</span>
+              </button>
+              <button type="button" id="qfMethodChip" class="quick-filter-chip" data-qf="method" onclick="toggleQuickPopover('method', event)">
+                <span id="qfMethodLabel">كاش</span>
+                <span class="qf-caret" aria-hidden="true">▾</span>
+              </button>
+              <button type="button" id="qfReceiptChip" class="quick-filter-chip" data-qf="receipt" onclick="toggleQuickFilterChip('receipt')">وصولات</button>
+            </div>
+            <div id="qfDatePopover" class="qf-popover hidden" onclick="event.stopPropagation()">
+              <div id="qfDatePresets" class="qf-date-presets"></div>
+              <div class="qf-recent-title">آخر 7 أيام (النقطة = مسجل بيه معاملات)</div>
+              <div id="qfRecentDaysStrip" class="qf-recent-days"></div>
+              <div class="qf-custom-day-row">
+                <label for="qfCustomDateInput">أو حدد أي يوم:</label>
+                <input id="qfCustomDateInput" type="date" dir="ltr" class="field-input" onchange="applyCustomDateFilter(this.value)" />
+              </div>
+              <div id="qfCustomDateStatus" class="qf-day-status hidden"></div>
+            </div>
+            <div id="qfMethodPopover" class="qf-popover qf-popover-sm hidden" onclick="event.stopPropagation()">
+              <button type="button" class="qf-menu-item" data-method="all" onclick="setQuickMethodFilter('all')">الكل (كاش + بطاقة)</button>
+              <button type="button" class="qf-menu-item" data-method="cash" onclick="setQuickMethodFilter('cash')">كاش فقط</button>
+              <button type="button" class="qf-menu-item" data-method="card" onclick="setQuickMethodFilter('card')">بطاقة فقط</button>
+            </div>
           </div>
           <div class="filters-row filters-drawer hidden" id="txFiltersDrawer">
             <select id="txTypeFilter" class="field-input" onchange="renderTransactions()">
@@ -216,7 +236,7 @@
               <option value="borrowed">ديون عليك</option>
               <option value="receipt">بها صورة وصل</option>
             </select>
-            <select id="txDateFilter" class="field-input" onchange="renderTransactions()">
+            <select id="txDateFilter" class="field-input" onchange="onTxDateFilterChange()">
               <option value="all">كل الأوقات</option>
               <option value="today">اليوم</option>
               <option value="yesterday">أمس</option>
@@ -871,7 +891,7 @@
 
   <canvas id="statementCanvas" style="display:none;"></canvas>
   <div class="toast" id="toast">تم الحفظ</div>
-  <script type="module" src="./firebase-cloud.js?v=77"></script>
-  <script src="./app.js?v=77"></script>
+  <script type="module" src="./firebase-cloud.js?v=78"></script>
+  <script src="./app.js?v=78"></script>
 </body>
 </html>
